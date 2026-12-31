@@ -70,9 +70,7 @@ button:disabled{opacity:.35;cursor:default}
 .toprow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px}
 .rtag{font-size:11px;color:#00000088;border-radius:12px;padding:2px 10px;overflow-wrap:anywhere}
 .rdate{font-size:11px;color:#00000066;white-space:nowrap}
-.ramt{font-size:14px;font-weight:700;white-space:nowrap;margin-left:auto}
 .editbtn{background:transparent;border-radius:10px;padding:4px 10px;font-size:11px;color:#00000077;flex-shrink:0;border:1px solid #00000014;white-space:nowrap}
-.toprow .rdate+.editbtn{margin-left:auto}
 .rparty{font-size:13px;line-height:1.7;color:#3a3548;overflow-wrap:anywhere}
 .rmemo{font-size:12px;color:#00000077;line-height:1.6;margin-top:2px;overflow-wrap:anywhere;white-space:pre-wrap}
 .empty{text-align:center;color:#00000059;font-size:13px;padding:50px 20px}
@@ -80,17 +78,13 @@ button:disabled{opacity:.35;cursor:default}
 .typesel{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 .typepill{border:1px solid #00000012;border-radius:14px;padding:5px 12px;font-size:12px;color:#2d2a3a;background:#fff}
 .typepill[aria-pressed=true]{font-weight:500;border-color:#00000018}
-.frow{display:flex;gap:12px;margin-bottom:12px}
-.ffield{flex:1;min-width:0;margin-bottom:12px}.frow .ffield{margin:0}
+.ffield{flex:1;min-width:0;margin-bottom:12px}
 .flabel{display:block;font-size:12px;color:#00000066;margin-bottom:6px}
 .finp{border:1px solid #00000012;border-radius:10px;background:#00000008;font-size:13px;color:#2d2a3a;padding:8px 11px;width:100%;height:38px;display:block;-webkit-appearance:none;appearance:none;text-align:left}
-.finp.amt{text-align:right}
 .finp:focus,.ftext:focus{outline:none;border-color:#00000044}
 .ftext{border:1px solid #00000012;border-radius:10px;background:#00000008;font-size:13px;color:#2d2a3a;line-height:1.7;width:100%;min-height:60px;display:block;padding:8px 11px;overflow:hidden;resize:none}
 .finp::placeholder,.ftext::placeholder{color:#00000059}
 @supports (-webkit-touch-callout:none){html:not(.app) :is(.finp,.ftext,.statsel,.searchinp){font-size:16px}}
-.calcrow{display:flex;gap:6px;margin:0 0 12px}
-.calcrow button{flex:1;border:none;border-radius:10px;height:34px;background:#00000008;font-size:12px;color:#00000077}
 .fbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .fbtn{border:1px solid #00000014;border-radius:16px;font-size:12px;background:transparent;color:#00000077;padding:6px 14px}
 .fbtn.save{font-weight:700;color:#2d2a3a;background:#e6e6e6;border-color:transparent}
@@ -140,7 +134,7 @@ dialog .fbtns{justify-content:center}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
 <script type="text/babel" data-presets="react">
 {
-const APP_VERSION = "2.6"; // 設定の最後に表示。更新のたびに上げる
+const APP_VERSION = "2.7"; // 設定の最後に表示。更新のたびに上げる
 const { useState, useEffect, useRef, useMemo } = React;
 
 /* ---------- 日付 ---------- */
@@ -151,6 +145,7 @@ const today = () => ymd(new Date());
 const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 const addMonth = (ym, n) => { const [y, m] = ym.split("-").map(Number); return ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); };
 const label = s => { const d = parse(s); return `${d.getMonth() + 1}月${d.getDate()}日(${WD[d.getDay()]})`; };
+const isDate = s => /^\d{4}-\d\d-\d\d$/.test(s) && ymd(parse(s)) === s; // ありえない日付を除く
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /* ---------- 項目 ---------- */
@@ -174,7 +169,8 @@ async function connect(onDocs, onError) {
     if (id) {
       const col = db.collection("data/users/" + id);
       col.onSnapshot(s => onDocs(Object.fromEntries(s.docs.map(d => [d.id, d.data()])), !s.metadata.fromCache), onError);
-      return { local: false, set: (k, v) => col.doc(k).set(v), del: k => col.doc(k).delete() };
+      return { local: false, set: (k, v) => col.doc(k).set(v), del: k => col.doc(k).delete(),
+        many: async list => { for (const [k, v] of list) await col.doc(k).set(v); } };
     }
   }
   let idb = await openLocal();
@@ -197,8 +193,10 @@ async function connect(onDocs, onError) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load().catch(() => {}); });
   return {
     local: true,
-    set: async (k, v) => { await run("readwrite", s => s.put(v, k)); await load(); },
-    del: async k => { await run("readwrite", s => s.delete(k)); await load(); },
+    // 書き込みが済んだあとの読み直しだけ失敗しても、保存の失敗とは扱わない
+    set: async (k, v) => { await run("readwrite", s => s.put(v, k)); await load().catch(() => {}); },
+    del: async k => { await run("readwrite", s => s.delete(k)); await load().catch(() => {}); },
+    many: async list => { await run("readwrite", s => { list.forEach(([k, v]) => s.put(v, k)); }); await load().catch(() => {}); },
   };
 }
 
@@ -236,8 +234,11 @@ function buildPdf(name, color, list, goals) {
     g.font = (bold ? "bold " : "") + size + FONT;
     return String(str).split("\n").flatMap(p => {
       const out = []; let cur = "";
-      // 句読点や閉じかっこは行の頭に置かない
-      for (const ch of p) if (cur && g.measureText(cur + ch).width > w && !"、。，．,.）)」』】！？!?".includes(ch)) { out.push(cur); cur = ch; } else cur += ch;
+      // 句読点や閉じかっこは行の頭に置かない（続くときは1文字分まで）
+      for (const ch of p) {
+        const over = cur ? g.measureText(cur + ch).width - w : 0;
+        if (over > size || (over > 0 && !"、。，．,.）)」』】！？!?".includes(ch))) { out.push(cur); cur = ch; } else cur += ch;
+      }
       return [...out, cur];
     });
   };
@@ -262,13 +263,14 @@ function buildPdf(name, color, list, goals) {
   } else y -= 6;
   rule(y, "#c9c8cc"); y += 56;
   const X = L + 210, w = R - X;
-  const section = t => { room(180); put(t, L, y, 25, INK, true); y += 46; };
+  const section = (t, first) => { room(46 + first); put(t, L, y, 25, INK, true); y += 46; };
   // left: 左の列の文字、main: 本文、sub: その下の小さい文字
-  const entry = (left, main, sub) => {
-    const rows = [...(main ? wrap(main, 24, w).map(t => [t, 24, INK, 38]) : []), ...(sub ? wrap(sub, 21, w).map(t => [t, 21, SUB, 33]) : [])];
-    const all = rows.reduce((n, r) => n + r[3], 0); // 短いものは途中で分けず、長いメモだけページをまたいで続ける
+  const rowsOf = (main, sub) => [...(main ? wrap(main, 24, w).map(t => [t, 24, INK, 38]) : []), ...(sub ? wrap(sub, 21, w).map(t => [t, 21, SUB, 33]) : [])];
+  // 短いものは途中で分けず、長いメモだけページをまたいで続ける
+  const need = rows => { const all = rows.reduce((n, r) => n + r[3], 0); return all <= 600 ? all : 120; };
+  const entry = (left, rows) => {
     rows.forEach(([t, size, c, h], i) => {
-      room(i ? h : all <= 600 ? all : 120);
+      room(i ? h : need(rows));
       if (i === 0) put(left, L, y, 21, SUB);
       put(t, X, y, size, c); y += h;
     });
@@ -276,14 +278,15 @@ function buildPdf(name, color, list, goals) {
   };
   const day = d => `${slash(d)}(${WD[parse(d).getDay()]})`;
   if (goals.length) {
-    section(`目標　${goals.length}件`);
-    goals.forEach(x => entry(x.doneAt ? "達成" : "進行中", x.text,
+    const rows = goals.map(x => rowsOf(x.text,
       [x.due ? "期限 " + day(x.due) : "期限なし", x.doneAt && "達成日 " + day(ymd(new Date(x.doneAt))), x.archived && "アーカイブ済み"].filter(Boolean).join("　")));
+    section(`目標　${goals.length}件`, need(rows[0]));
+    goals.forEach((x, i) => entry(x.doneAt ? "達成" : "進行中", rows[i]));
     y += 26;
   }
   if (list.length) {
-    section(`記録　${list.length}件`);
-    list.forEach(l => entry(day(l.date), l.title, l.memo));
+    section(`記録　${list.length}件`, need(rowsOf(list[0].title, list[0].memo)));
+    list.forEach(l => entry(day(l.date), rowsOf(l.title, l.memo)));
   }
   finish();
 
@@ -436,7 +439,7 @@ function LogForm({ form, setForm, subjects, busy, onSave, onDelete, onClose, err
       <div className="typesel" role="group" aria-label="項目">{subjects.filter(s => !s.archived || s.id === form.subject).map(s =>
         <button key={s.id} type="button" className="typepill" aria-pressed={form.subject === s.id}
           style={form.subject === s.id ? { background: s.color + "73" } : null} onClick={() => up("subject", s.id)}>{s.name}</button>)}</div>
-      <Field id="date" label="日付"><input id="date" className="finp" type="date" required value={form.date} onChange={e => up("date", e.target.value)} /></Field>
+      <Field id="date" label="日付"><input id="date" className="finp" type="date" min="1990-01-01" max="2099-12-31" required value={form.date} onChange={e => up("date", e.target.value)} /></Field>
       <Field id="title" label="内容"><input id="title" className="finp" value={form.title} maxLength="100" autoComplete="off" placeholder="二次関数の最大・最小 など" onChange={e => up("title", e.target.value)} /></Field>
       <Field id="memo" label="メモ"><AutoText id="memo" maxLength="5000" value={form.memo} placeholder="わかったこと、つまずいたところ" onChange={e => up("memo", e.target.value)} /></Field>
       {err && <p className="savemsg" role="alert">{err}</p>}
@@ -495,15 +498,16 @@ function LogCard({ l, s, full, disabled, onEdit }) {
 }
 
 const norm = s => String(s || "").normalize("NFKC").toLowerCase();
-function Search({ logs, subjects, subj, q, setQ, item, setItem, form, logForm, ready, onEdit }) {
+function Search({ logs, subjects, subj, q, setQ, item: picked, setItem, form, logForm, ready, onEdit }) {
   const [max, setMax] = useState(100);
+  const chips = [...subjects.filter(s => !s.archived), ...subjects.filter(s => s.archived), ...(logs.some(l => !subj(l.subject).id) ? [subj("")] : [])];
+  const item = chips.some(s => s.id === picked) ? picked : null; // 選んだ項目が消えていたら、絞り込みを外す
   const words = norm(q).split(/\s+/).filter(Boolean);
   const active = words.length > 0 || item !== null;
   const hits = !active ? [] : logs.filter(l => (item === null || subj(l.subject).id === item)
     && words.every(w => norm(`${l.title}\n${l.memo}\n${subj(l.subject).name}`).includes(w)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   const show = hits.slice(0, max);
-  const chips = [...subjects.filter(s => !s.archived), ...subjects.filter(s => s.archived), ...(logs.some(l => !subj(l.subject).id) ? [subj("")] : [])];
   return (
     <main>
       <div className="card searchcard">
@@ -539,9 +543,9 @@ function GoalForm({ g, setG, subjects, busy, err, onSave, onDelete, onArchive, o
         <button key={s.id} type="button" className="typepill" aria-pressed={g.subject === s.id} style={g.subject === s.id ? { background: s.color + "73" } : null}
           onClick={() => up("subject", g.subject === s.id ? "" : s.id)}>{s.name}</button>)}</div>
       <Field id="due" label="期限（なくても可）"><div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <input id="due" className="finp" type="date" value={g.due} onChange={e => up("due", e.target.value)} />
+        <input id="due" className="finp" type="date" min="1990-01-01" max="2099-12-31" value={g.due} onChange={e => up("due", e.target.value)} />
         {g.due && <button type="button" className="editbtn" onClick={() => up("due", "")}>期限なし</button>}</div></Field>
-      {g.done && <Field id="doneon" label="達成日"><input id="doneon" className="finp" type="date" required value={g.doneOn} onChange={e => up("doneOn", e.target.value)} /></Field>}
+      {g.done && <Field id="doneon" label="達成日"><input id="doneon" className="finp" type="date" min="1990-01-01" max="2099-12-31" required value={g.doneOn} onChange={e => up("doneOn", e.target.value)} /></Field>}
       {err && <p className="savemsg" role="alert">{err}</p>}
       <div className="fbtns">
         {g.id && <button type="button" className="fbtn" disabled={busy} onClick={onDelete}>削除</button>}
@@ -635,7 +639,7 @@ function Settings({ goals, onArchiveItem, logs, subj, onPdf, subjects, count, re
         title={choice.item.archived ? "項目をアーカイブしますか？" : "項目を戻しますか？"}
         note={choice.item.archived ? `「${choice.item.name}」には目標が${choice.list.length}件あります。` : `一緒にアーカイブした目標が${choice.list.length}件あります。`}
         options={[[choice.item.archived ? "目標もまとめてアーカイブ" : "目標もまとめて戻す", () => doArchive(choice.item, choice.list)], [choice.item.archived ? "項目だけアーカイブ" : "項目だけ戻す", () => doArchive(choice.item, [])]]} />}
-      {ask && <Confirm note="この項目のログは消えず、「項目なし」と表示されます" onClose={() => setAsk(null)} onYes={async () => {
+      {ask && <Confirm note="この項目のログと目標は消えず、「項目なし」になります" onClose={() => setAsk(null)} onYes={async () => {
         const id = ask.id; setAsk(null);
         if (!await put(subjects.filter(x => x.id !== id))) setErr("削除できませんでした。もう一度お試しください。");
       }} />}
@@ -700,15 +704,16 @@ function App({ boot }) {
     if (l) return setForm({ id: l.id, createdAt: l.createdAt, subject: l.subject, title: l.title, date: l.date, memo: l.memo });
     // 新しい記録は、最後に使った項目から始める（アーカイブしたものは除く）
     const live = subjects.filter(s => !s.archived), last = [...logs].sort((a, b) => b.createdAt - a.createdAt)[0];
-    setForm({ subject: (live.find(s => s.id === last?.subject) || live[0] || NONE).id, title: "", date: sel || today(), memo: "" });
+    setForm({ subject: (live.find(s => s.id === last?.subject) || live[0] || NONE).id, title: "", date: sel || today(), memo: "", key: "log-" + newId() });
   };
   const attempt = async f => { try { await f(); return true; } catch (e) { console.error(e); return false; } };
   const save = async () => {
     if (!store.current || !ready) return setErr("保存先に接続中です。少し待ってからもう一度押してください。");
+    if (!isDate(form.date)) return setErr("日付を入力してください。");
     if (!form.title.trim() && !form.memo.trim()) return setErr("内容かメモを入力してください。");
     setBusy(true); setErr("");
     const now = Date.now();
-    const ok = await attempt(() => store.current.set(form.id || "log-" + newId(), {
+    const ok = await attempt(() => store.current.set(form.id || form.key, {
       ...docs[form.id], subject: form.subject, title: form.title.trim(), date: form.date, memo: form.memo.trim(),
       createdAt: form.createdAt || now, updatedAt: now }));
     setBusy(false);
@@ -729,7 +734,7 @@ function App({ boot }) {
   };
   /* 目標 */
   const wait = "保存先に接続中です。少し待ってからもう一度押してください。";
-  const openGoal = x => { setGerr(""); setG(x ? { id: x.id, text: x.text, subject: x.subject || "", due: x.due || "", archived: !!x.archived, done: !!x.doneAt, doneOn: x.doneAt ? ymd(new Date(x.doneAt)) : "" } : { text: "", subject: "", due: "" }); };
+  const openGoal = x => { setGerr(""); setG(x ? { id: x.id, text: x.text, subject: x.subject || "", due: x.due || "", archived: !!x.archived, done: !!x.doneAt, doneOn: x.doneAt ? ymd(new Date(x.doneAt)) : "" } : { text: "", subject: "", due: "", key: "goal-" + newId() }); };
   const saveGoal = async (extra = {}) => {
     if (!store.current || !ready) return setGerr(wait);
     if (!g.text.trim()) return setGerr("目標を入力してください。");
@@ -737,13 +742,13 @@ function App({ boot }) {
     const now = Date.now(), old = docs[g.id];
     // 達成日を変えたときだけ書き換える（正午にして日付のずれを防ぐ）
     const day = old?.doneAt && g.doneOn && g.doneOn !== ymd(new Date(old.doneAt)) ? { doneAt: parse(g.doneOn).getTime() + 432e5 } : {};
-    const ok = await attempt(() => store.current.set(g.id || "goal-" + newId(), { createdAt: now, doneAt: null, ...old, text: g.text.trim(), subject: g.subject, due: g.due, ...day, ...extra, updatedAt: now }));
+    const ok = await attempt(() => store.current.set(g.id || g.key, { createdAt: now, doneAt: null, ...old, text: g.text.trim(), subject: g.subject, due: g.due, ...day, ...extra, updatedAt: now }));
     setBusy(false);
     if (ok) setG(null); else setGerr("保存できませんでした。入力は残っています。もう一度お試しください。");
   };
   const archiveItem = (item, list) => attempt(async () => {
-    for (const { id, ...body } of list) await store.current.set(id, { ...body, archived: item.archived, archivedWith: item.archived ? item.id : "", updatedAt: Date.now() });
-    await store.current.set("settings", { subjects: subjects.map(x => x.id === item.id ? item : x) });
+    await store.current.many([...list.map(({ id, ...body }) => [id, { ...body, archived: item.archived, archivedWith: item.archived ? item.id : "", updatedAt: Date.now() }]),
+      ["settings", { subjects: subjects.map(x => x.id === item.id ? item : x) }]]);
   });
   const toggleGoal = async x => {
     if (!store.current || !ready) return;
@@ -798,38 +803,36 @@ function App({ boot }) {
       let d; try { d = JSON.parse(r.result); } catch { }
       if (d?.app !== "study-log" || !Array.isArray(d.logs)) return setMsg("勉強ログのバックアップファイルではありません。");
       if (!store.current || !ready) return setMsg("保存先に接続中です。少し待ってからお試しください。");
-      const good = d.logs.filter(l => /^log-[\w-]+$/.test(l?.id) && /^\d{4}-\d\d-\d\d$/.test(l.date));
+      const good = d.logs.filter(l => /^log-[\w-]+$/.test(l?.id) && isDate(l.date));
       const goalsIn = (Array.isArray(d.goals) ? d.goals : []).filter(x => /^goal-[\w-]+$/.test(x?.id) && x.text);
       setMsg("読み込み中…");
-      let done = 0, items = 0;
+      
+      // 項目: 同じ項目はファイルの名前・色・アーカイブの状態に戻す。名前だけ同じものは1つにまとめる
+      const inFile = (Array.isArray(d.subjects) ? d.subjects : []).filter(s => s?.id && String(s.name || "").trim())
+        .map(s => ({ id: String(s.id), name: String(s.name).trim().slice(0, 20), color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#dcdade", archived: !!s.archived }));
       const ok = await attempt(async () => {
-        // 項目: 同じ項目はファイルの名前・色・アーカイブの状態に戻す。名前だけ同じものは1つにまとめる
-        const inFile = (Array.isArray(d.subjects) ? d.subjects : []).filter(s => s?.id && String(s.name || "").trim())
-          .map(s => ({ id: String(s.id), name: String(s.name).trim().slice(0, 20), color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#dcdade", archived: !!s.archived }));
         const usedNow = new Set([...logs, ...goals, ...good, ...goalsIn].map(x => x.subject));
         // 項目をまだ一度も変えていないときは、使っていない初期項目を残さない
         const next = (docs.settings?.subjects ? subjects : inFile.length ? subjects.filter(s => usedNow.has(s.id)) : subjects).map(s => ({ ...s })), same = {};
         for (const f of inFile) {
-          const a = next.findIndex(s => s.id === f.id), b = a >= 0 ? a : next.findIndex(s => s.name === f.name && !inFile.some(x => x.id === s.id));
+          const a = next.findIndex(s => s.id === f.id), b = a >= 0 ? a : next.findIndex(s => s.name === f.name && !inFile.some(x => x.id === s.id) && !Object.values(same).includes(s.id));
           if (b < 0) next.push(f); else { same[f.id] = next[b].id; next[b] = { ...f, id: next[b].id }; }
         }
         const sid = id => same[id] || String(id || "");
         const order = inFile.map(f => sid(f.id));
         next.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
         if (next.length && !next.some(s => !s.archived)) next[0].archived = false;
-        if (inFile.length) { await store.current.set("settings", { subjects: next }); items = inFile.length; }
         const older = x => (docs[x.id]?.updatedAt || 0) > (+x.updatedAt || 0); // 今あるほうが新しければ残す
-        for (const l of good) {
-          if (!older(l)) await store.current.set(l.id, { subject: sid(l.subject), title: String(l.title || ""), ...(+l.minutes > 0 ? { minutes: Math.floor(+l.minutes) } : {}),
-            date: l.date, memo: String(l.memo || ""), createdAt: +l.createdAt || Date.now(), updatedAt: +l.updatedAt || Date.now() });
-          done++;
-        }
-        for (const x of goalsIn) if (!older(x)) await store.current.set(x.id, { text: String(x.text), subject: sid(x.subject), due: /^\d{4}-\d\d-\d\d$/.test(x.due) ? x.due : "",
-          doneAt: +x.doneAt || null, archived: !!x.archived, archivedWith: x.archivedWith ? sid(x.archivedWith) : "", createdAt: +x.createdAt || Date.now(), updatedAt: +x.updatedAt || Date.now() });
+        const put = inFile.length ? [["settings", { subjects: next }]] : [];
+        for (const l of good) if (!older(l)) put.push([l.id, { subject: sid(l.subject), title: String(l.title || ""), ...(+l.minutes > 0 ? { minutes: Math.floor(+l.minutes) } : {}),
+            date: l.date, memo: String(l.memo || ""), createdAt: +l.createdAt || Date.now(), updatedAt: +l.updatedAt || Date.now() }]);
+        for (const x of goalsIn) if (!older(x)) put.push([x.id, { text: String(x.text), subject: sid(x.subject), due: isDate(x.due) ? x.due : "",
+          doneAt: +x.doneAt || null, archived: !!x.archived, archivedWith: x.archivedWith ? sid(x.archivedWith) : "", createdAt: +x.createdAt || Date.now(), updatedAt: +x.updatedAt || Date.now() }]);
+        await store.current.many(put);
       });
       // 空の状態に復元したときは、手元にファイルがあるので保存済みとみなす
       if (ok && !made.length) await setMeta({ lastExport: Date.now() });
-      setMsg(ok ? `ログ${done}件・目標${goalsIn.length}件・項目${items}件を復元しました。` : `${done}件まで読み込んだところで止まりました。もう一度お試しください。`);
+      setMsg(ok ? `ログ${good.length}件・目標${goalsIn.length}件・項目${inFile.length}件を復元しました。` : "復元を最後まで終えられませんでした。同じファイルでもう一度お試しください。");
     };
     r.readAsText(file);
   };
