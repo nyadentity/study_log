@@ -1,5 +1,5 @@
 // App shell cache — bump this string to ship an update.
-const CACHE = "study-log-app-v3";
+const CACHE = "study-log-app-v8";
 // Stable cache for the large CDN libraries. Kept across app updates so React /
 // Babel are downloaded only once, not on every version bump.
 const LIB_CACHE = "study-log-libs-v1";
@@ -7,9 +7,9 @@ const LIB_CACHE = "study-log-libs-v1";
 const APP_ASSETS = [
   "./index.html",
   "./manifest.json",
-  "./icon-180.png",
-  "./icon-192.png",
-  "./icon-512.png"
+  "./pencil-180.png",
+  "./pencil-192.png",
+  "./pencil-512.png"
 ];
 
 const LIB_ASSETS = [
