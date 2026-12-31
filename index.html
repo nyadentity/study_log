@@ -140,7 +140,7 @@ dialog .fbtns{justify-content:center}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
 <script type="text/babel" data-presets="react">
 {
-const APP_VERSION = "2.3"; // 設定の最後に表示。更新のたびに上げる
+const APP_VERSION = "2.6"; // 設定の最後に表示。更新のたびに上げる
 const { useState, useEffect, useRef, useMemo } = React;
 
 /* ---------- 日付 ---------- */
@@ -225,7 +225,7 @@ const holidays = y => {
 const isRed = d => parse(d).getDay() === 0 || holidays(+d.slice(0, 4)).has(d);
 
 /* ---------- 項目ごとの記録一覧をPDFにする（家計簿と同じ方式: 端末の日本語フォントで描いて画像として収める） ---------- */
-function buildPdf(name, color, list) {
+function buildPdf(name, color, list, goals) {
   const W = 1240, H = 1754, L = 100, R = W - 100, BOTTOM = H - 120, INK = "#2d2a3a", SUB = "#6f6d77";
   const FONT = "px 'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP','Meiryo',sans-serif";
   const cv = document.createElement("canvas"), pages = []; cv.width = W; cv.height = H;
@@ -256,19 +256,34 @@ function buildPdf(name, color, list) {
   const head = wrap(name, 40, R - L - 30, true);
   g.fillStyle = color; g.fillRect(L, y - 36, 8, head.length * 52 - 8);
   head.forEach(t => { put(t, L + 26, y, 40, INK, true); y += 52; });
-  const from = slash(list[0].date), to = slash(list[list.length - 1].date);
-  put(`${from === to ? from : from + "〜" + to}　${list.length}件`, L + 26, y, 24, SUB); y += 34;
-  rule(y, "#c9c8cc"); y += 52;
+  if (list.length) {
+    const from = slash(list[0].date), to = slash(list[list.length - 1].date);
+    put(from === to ? from : from + "〜" + to, L + 26, y, 24, SUB); y += 34;
+  } else y -= 6;
+  rule(y, "#c9c8cc"); y += 56;
   const X = L + 210, w = R - X;
-  for (const l of list) {
-    const rows = [...(l.title ? wrap(l.title, 24, w).map(t => [t, 24, INK, 38]) : []), ...(l.memo ? wrap(l.memo, 21, w).map(t => [t, 21, SUB, 33]) : [])];
-    const all = rows.reduce((n, r) => n + r[3], 0); // 短いログは途中で分けず、長いメモだけページをまたいで続ける
+  const section = t => { room(180); put(t, L, y, 25, INK, true); y += 46; };
+  // left: 左の列の文字、main: 本文、sub: その下の小さい文字
+  const entry = (left, main, sub) => {
+    const rows = [...(main ? wrap(main, 24, w).map(t => [t, 24, INK, 38]) : []), ...(sub ? wrap(sub, 21, w).map(t => [t, 21, SUB, 33]) : [])];
+    const all = rows.reduce((n, r) => n + r[3], 0); // 短いものは途中で分けず、長いメモだけページをまたいで続ける
     rows.forEach(([t, size, c, h], i) => {
       room(i ? h : all <= 600 ? all : 120);
-      if (i === 0) put(`${slash(l.date)}(${WD[parse(l.date).getDay()]})`, L, y, 21, SUB);
+      if (i === 0) put(left, L, y, 21, SUB);
       put(t, X, y, size, c); y += h;
     });
     rule(y - 12, "#ececee"); y += 34;
+  };
+  const day = d => `${slash(d)}(${WD[parse(d).getDay()]})`;
+  if (goals.length) {
+    section(`目標　${goals.length}件`);
+    goals.forEach(x => entry(x.doneAt ? "達成" : "進行中", x.text,
+      [x.due ? "期限 " + day(x.due) : "期限なし", x.doneAt && "達成日 " + day(ymd(new Date(x.doneAt))), x.archived && "アーカイブ済み"].filter(Boolean).join("　")));
+    y += 26;
+  }
+  if (list.length) {
+    section(`記録　${list.length}件`);
+    list.forEach(l => entry(day(l.date), l.title, l.memo));
   }
   finish();
 
@@ -290,18 +305,21 @@ function buildPdf(name, color, list) {
   return new Blob(parts, { type: "application/pdf" });
 }
 
-function PdfCard({ logs, subjects, subj, ready, onSave }) {
+function PdfCard({ logs, goals, subjects, subj, ready, onSave }) {
   const [pick, setPick] = useState(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const of = id => logs.filter(l => subj(l.subject).id === id);
-  const items = [...subjects.filter(s => !s.archived), ...subjects.filter(s => s.archived), subj("")].filter(s => of(s.id).length);
+  const goalsOf = id => goals.filter(x => subj(x.subject).id === id);
+  const items = [...subjects.filter(s => !s.archived), ...subjects.filter(s => s.archived), subj("")].filter(s => of(s.id).length || goalsOf(s.id).length);
   const cur = items.find(s => s.id === pick);
   const save = async () => {
     setBusy(true); setMsg("");
     const list = of(cur.id).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
+    // 目標は、進行中（期限の近い順）→ 達成（達成日の古い順）
+    const targets = goalsOf(cur.id).sort((a, b) => !!a.doneAt - !!b.doneAt || (a.doneAt || 0) - (b.doneAt || 0) || (a.due || "9999").localeCompare(b.due || "9999") || a.createdAt - b.createdAt);
     let text;
-    try { text = await onSave(`勉強ログ_${cur.name.replace(/[\\/:*?"<>|\s]+/g, "_")}_${today()}.pdf`, buildPdf(cur.name, cur.color, list)); }
+    try { text = await onSave(`勉強ログ_${cur.name.replace(/[\\/:*?"<>|\s]+/g, "_")}_${today()}.pdf`, buildPdf(cur.name, cur.color, list, targets)); }
     catch (e) { console.error(e); text = "PDFを作れませんでした。もう一度お試しください。"; }
     setMsg(text); setBusy(false);
   };
@@ -309,12 +327,12 @@ function PdfCard({ logs, subjects, subj, ready, onSave }) {
     <React.Fragment>
       <h2 className="seclbl" style={{ marginTop: 14 }}>記録一覧をPDFで保存</h2>
       <div className="card" style={{ padding: "14px 16px" }}>
-        {items.length === 0 ? <p className="note" style={{ padding: 0 }}>ログを記録すると、項目ごとにPDFで保存できます。</p> : <React.Fragment>
+        {items.length === 0 ? <p className="note" style={{ padding: 0 }}>ログや目標を記録すると、項目ごとにPDFで保存できます。</p> : <React.Fragment>
           <div className="typesel" role="group" aria-label="PDFにする項目">{items.map(s =>
             <button key={s.id} type="button" className="typepill" aria-pressed={cur?.id === s.id} style={cur?.id === s.id ? { background: s.color + "73" } : s.archived ? { color: "#00000077" } : null}
-              onClick={() => { setPick(s.id); setMsg(""); }}>{s.name}<small>{of(s.id).length}件</small></button>)}</div>
+              onClick={() => { setPick(cur?.id === s.id ? null : s.id); setMsg(""); }}>{s.name}<small>{of(s.id).length ? of(s.id).length + "件" : "目標のみ"}</small></button>)}</div>
           <button type="button" className="sbtn" style={{ width: "100%" }} disabled={!ready || !cur || busy} onClick={save}>PDFで保存</button>
-          <p className="note" style={{ padding: "10px 0 0" }} role="status">{msg || (cur ? `「${cur.name}」の${of(cur.id).length}件を、古い順に並べて保存します。` : "項目を選んでください。")}</p>
+          <p className="note" style={{ padding: "10px 0 0" }} role="status">{msg || (cur ? `「${cur.name}」の${[of(cur.id).length && `記録${of(cur.id).length}件`, goalsOf(cur.id).length && `目標${goalsOf(cur.id).length}件`].filter(Boolean).join("と")}を保存します。` : "項目を選んでください。")}</p>
         </React.Fragment>}
       </div>
     </React.Fragment>
@@ -339,6 +357,20 @@ function Confirm({ note, onYes, onClose }) {
       <div className="fbtns">
         <button type="button" className="fbtn" style={{ background: "#e6e6e6", color: "#2d2a3a", fontWeight: 700 }} onClick={onYes}>削除</button>
         <button type="button" className="fbtn" autoFocus onClick={onClose}>キャンセル</button>
+      </div>
+    </dialog>
+  );
+}
+
+function Choice({ title, note, options, onClose }) {
+  const ref = useRef();
+  useEffect(() => { ref.current.showModal(); }, []);
+  return (
+    <dialog ref={ref} aria-label={title} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => e.target === ref.current && onClose()}>
+      <h2>{title}</h2><p>{note}</p>
+      <div style={{ display: "grid", gap: 10, justifyItems: "center" }}>
+        {options.map(([t, f], i) => <button key={t} type="button" className={"fbtn" + (i ? "" : " save")} style={{ minWidth: 170 }} onClick={f}>{t}</button>)}
+        <button type="button" className="fbtn" style={{ minWidth: 170 }} onClick={onClose}>キャンセル</button>
       </div>
     </dialog>
   );
@@ -439,7 +471,7 @@ function SubjectForm({ init, canDelete, onSave, onDelete, onArchive, onClose }) 
       {err && <p className="savemsg" role="alert">{err}</p>}
       <div className="fbtns">
         {canDelete && <button type="button" className="fbtn" disabled={busy} onClick={onDelete}>削除</button>}
-        {canDelete && onArchive && <button type="button" className="fbtn" disabled={busy} onClick={onArchive}>{init.archived ? "戻す" : "アーカイブ"}</button>}
+        {canDelete && onArchive && <button type="button" className="fbtn" disabled={busy} onClick={() => onArchive({ name: name.trim() || init.name, color })}>{init.archived ? "戻す" : "アーカイブ"}</button>}
         <button type="button" className="fbtn cancel" disabled={busy} onClick={onClose}>キャンセル</button>
         <button className="fbtn save" disabled={busy}>保存</button>
       </div>
@@ -496,7 +528,7 @@ const days2 = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
 const dueText = d => { const n = days2(today(), d); return n > 0 ? `あと${n}日` : n === 0 ? "今日まで" : `${-n}日経過`; };
 const fullDate = d => (d.slice(0, 4) === today().slice(0, 4) ? "" : d.slice(0, 4) + "年") + label(d);
 
-function GoalForm({ g, setG, subjects, busy, err, onSave, onDelete, onClose }) {
+function GoalForm({ g, setG, subjects, busy, err, onSave, onDelete, onArchive, onClose }) {
   const up = (k, v) => setG(f => ({ ...f, [k]: v }));
   return (
     <form className="card formpad" aria-label={g.id ? "目標を編集" : "目標を追加"} onSubmit={e => { e.preventDefault(); onSave(); }}>
@@ -509,9 +541,11 @@ function GoalForm({ g, setG, subjects, busy, err, onSave, onDelete, onClose }) {
       <Field id="due" label="期限（なくても可）"><div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <input id="due" className="finp" type="date" value={g.due} onChange={e => up("due", e.target.value)} />
         {g.due && <button type="button" className="editbtn" onClick={() => up("due", "")}>期限なし</button>}</div></Field>
+      {g.done && <Field id="doneon" label="達成日"><input id="doneon" className="finp" type="date" required value={g.doneOn} onChange={e => up("doneOn", e.target.value)} /></Field>}
       {err && <p className="savemsg" role="alert">{err}</p>}
       <div className="fbtns">
         {g.id && <button type="button" className="fbtn" disabled={busy} onClick={onDelete}>削除</button>}
+        {g.id && <button type="button" className="fbtn" disabled={busy} onClick={onArchive}>{g.archived ? "戻す" : "アーカイブ"}</button>}
         <button type="button" className="fbtn cancel" disabled={busy} onClick={onClose}>キャンセル</button>
         <button className="fbtn save" disabled={busy}>{busy ? "保存中…" : g.id ? "保存" : "追加"}</button>
       </div>
@@ -520,11 +554,13 @@ function GoalForm({ g, setG, subjects, busy, err, onSave, onDelete, onClose }) {
 }
 
 function Goals({ goals, subj, g, goalForm, ready, busy, onAdd, onEdit, onToggle }) {
-  const live = goals.filter(x => !x.doneAt).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.createdAt - b.createdAt);
-  const done = goals.filter(x => x.doneAt).sort((a, b) => b.doneAt - a.doneAt);
+  const [showOld, setShowOld] = useState(false);
+  const old = goals.filter(x => x.archived).sort((a, b) => b.updatedAt - a.updatedAt), openOld = showOld || old.some(x => x.id === g?.id);
+  const live = goals.filter(x => !x.archived && !x.doneAt).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.createdAt - b.createdAt);
+  const done = goals.filter(x => !x.archived && x.doneAt).sort((a, b) => b.doneAt - a.doneAt);
   const card = x => { if (g?.id === x.id) return <React.Fragment key={x.id}>{goalForm}</React.Fragment>; const s = subj(x.subject); return (
     <article key={x.id} className={"card cardpad goal" + (x.doneAt ? " done" : "")}>
-      <button type="button" className="gcheck" role="checkbox" aria-checked={!!x.doneAt} aria-label={"達成: " + x.text} disabled={!ready || busy} onClick={() => onToggle(x)}>
+      <button type="button" className="gcheck" role="checkbox" aria-checked={!!x.doneAt} aria-label={"達成: " + x.text} disabled={!ready || busy || !!x.archived} onClick={() => onToggle(x)}>
         {x.doneAt && <svg width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 6.5l2.5 2.5 4.5-5.5" /></svg>}</button>
       <div className="body">
         <p className="rparty" style={{ whiteSpace: "pre-wrap" }}>{x.text}</p>
@@ -541,21 +577,33 @@ function Goals({ goals, subj, g, goalForm, ready, busy, onAdd, onEdit, onToggle 
       {live.map(card)}
       {!live.length && <p className="empty">{ready ? "進行中の目標はありません" : "読み込み中…"}</p>}
       {done.length > 0 && <React.Fragment><div className="listhead" style={{ marginTop: 14 }}><h2 className="seclbl">達成した目標　{done.length}件</h2></div>{done.map(card)}</React.Fragment>}
+      {old.length > 0 && <React.Fragment><div className="listhead" style={{ marginTop: 14 }}><h2 className="seclbl">アーカイブした目標　{old.length}件</h2>
+        <button type="button" className="editbtn" aria-expanded={openOld} onClick={() => setShowOld(!openOld)}>{openOld ? "閉じる" : "表示"}</button></div>{openOld && old.map(card)}</React.Fragment>}
     </main>
   );
 }
 
-function Settings({ logs, subj, onPdf, subjects, count, ready, lastExport, onSubjects, onExport, onImport, msg }) {
+function Settings({ goals, onArchiveItem, logs, subj, onPdf, subjects, count, ready, lastExport, onSubjects, onExport, onImport, msg }) {
   const [open, setOpen] = useState(null);
   const [ask, setAsk] = useState(null);
+  const [choice, setChoice] = useState(null);
   const [err, setErr] = useState("");
   const file = useRef();
   const live = subjects.filter(s => !s.archived), old = subjects.filter(s => s.archived);
   const put = async list => { const ok = await onSubjects(list); if (ok) { setOpen(null); setErr(""); } return ok; };
-  const archive = async (id, archived) => { if (!await put(subjects.map(x => x.id === id ? { ...x, archived } : x))) setErr("変更できませんでした。もう一度お試しください。"); };
+  const doArchive = async (item, list) => {
+    setChoice(null);
+    if (await onArchiveItem(item, list)) { setOpen(null); setErr(""); } else setErr("変更できませんでした。もう一度お試しください。");
+  };
+  // 項目に目標があるときは、まとめて動かすかを選んでもらう。戻すときは、一緒にアーカイブした目標だけが対象
+  const archive = (s, draft) => {
+    const item = { ...s, ...draft, archived: !s.archived };
+    const list = goals.filter(x => x.subject === s.id && (item.archived ? !x.archived : x.archived && x.archivedWith === s.id));
+    if (list.length) setChoice({ item, list }); else doArchive(item, []);
+  };
   const row = s => open === s.id
     ? <SubjectForm key={s.id} init={s} canDelete={s.archived || live.length > 1} onClose={() => setOpen(null)} onDelete={() => { setErr(""); setAsk(s); }}
-        onArchive={() => archive(s.id, !s.archived)} onSave={v => put(subjects.map(x => x.id === s.id ? v : x))} />
+        onArchive={draft => archive(s, draft)} onSave={v => put(subjects.map(x => x.id === s.id ? v : x))} />
     : <div className="row" key={s.id}><span className="dot" style={{ background: s.color, opacity: s.archived ? .5 : 1 }} /><span style={s.archived ? { color: "#00000077" } : null}>{s.name}</span>
         <button type="button" className="editbtn" aria-label={s.name + "を編集"} disabled={!ready || !!open} onClick={() => setOpen(s.id)}>編集</button></div>;
   return (
@@ -572,7 +620,7 @@ function Settings({ logs, subj, onPdf, subjects, count, ready, lastExport, onSub
         <div className="card" style={{ padding: "7px 16px" }}>{old.map(row)}</div>
         <p className="note" style={{ padding: "0 2px 6px" }}>記録するときの選択肢には出ません。ログはホームと検索でこれまでどおり見られます。</p>
       </React.Fragment>}
-      <PdfCard {...{ logs, subjects, subj, ready }} onSave={onPdf} />
+      <PdfCard {...{ logs, goals, subjects, subj, ready }} onSave={onPdf} />
       <h2 className="seclbl" style={{ marginTop: 14 }}>バックアップ</h2>
       <div className="card">
         <div className="btnrow">
@@ -580,9 +628,13 @@ function Settings({ logs, subj, onPdf, subjects, count, ready, lastExport, onSub
           <button type="button" className="sbtn" disabled={!ready} onClick={() => file.current.click()}>復元する</button>
           <input ref={file} id="import" type="file" accept=".json,application/json" hidden onChange={e => { const f = e.target.files[0]; e.target.value = ""; if (f) onImport(f); }} />
         </div>
-        <p className="note" role="status">{msg || `ログ${count}件と、目標・項目を1つのファイルに保存します。復元すると、ログと目標は今あるデータに追加され、項目の名前・色・アーカイブは保存したときの状態に戻ります。`}{lastExport > 0 && <React.Fragment><br />最後に保存した日：{fullDate(ymd(new Date(lastExport)))}</React.Fragment>}</p>
+        <p className="note" role="status">{msg || "すべてのデータ（ログ・目標・項目）を保存します。"}{lastExport > 0 && <React.Fragment><br />最後に保存した日：{fullDate(ymd(new Date(lastExport)))}</React.Fragment>}</p>
       </div>
       <p className="ver">バージョン {APP_VERSION}</p>
+      {choice && <Choice onClose={() => setChoice(null)}
+        title={choice.item.archived ? "項目をアーカイブしますか？" : "項目を戻しますか？"}
+        note={choice.item.archived ? `「${choice.item.name}」には目標が${choice.list.length}件あります。` : `一緒にアーカイブした目標が${choice.list.length}件あります。`}
+        options={[[choice.item.archived ? "目標もまとめてアーカイブ" : "目標もまとめて戻す", () => doArchive(choice.item, choice.list)], [choice.item.archived ? "項目だけアーカイブ" : "項目だけ戻す", () => doArchive(choice.item, [])]]} />}
       {ask && <Confirm note="この項目のログは消えず、「項目なし」と表示されます" onClose={() => setAsk(null)} onYes={async () => {
         const id = ask.id; setAsk(null);
         if (!await put(subjects.filter(x => x.id !== id))) setErr("削除できませんでした。もう一度お試しください。");
@@ -677,16 +729,22 @@ function App({ boot }) {
   };
   /* 目標 */
   const wait = "保存先に接続中です。少し待ってからもう一度押してください。";
-  const openGoal = x => { setGerr(""); setG(x ? { id: x.id, text: x.text, subject: x.subject || "", due: x.due || "" } : { text: "", subject: "", due: "" }); };
-  const saveGoal = async () => {
+  const openGoal = x => { setGerr(""); setG(x ? { id: x.id, text: x.text, subject: x.subject || "", due: x.due || "", archived: !!x.archived, done: !!x.doneAt, doneOn: x.doneAt ? ymd(new Date(x.doneAt)) : "" } : { text: "", subject: "", due: "" }); };
+  const saveGoal = async (extra = {}) => {
     if (!store.current || !ready) return setGerr(wait);
     if (!g.text.trim()) return setGerr("目標を入力してください。");
     setBusy(true); setGerr("");
     const now = Date.now(), old = docs[g.id];
-    const ok = await attempt(() => store.current.set(g.id || "goal-" + newId(), { createdAt: now, doneAt: null, ...old, text: g.text.trim(), subject: g.subject, due: g.due, updatedAt: now }));
+    // 達成日を変えたときだけ書き換える（正午にして日付のずれを防ぐ）
+    const day = old?.doneAt && g.doneOn && g.doneOn !== ymd(new Date(old.doneAt)) ? { doneAt: parse(g.doneOn).getTime() + 432e5 } : {};
+    const ok = await attempt(() => store.current.set(g.id || "goal-" + newId(), { createdAt: now, doneAt: null, ...old, text: g.text.trim(), subject: g.subject, due: g.due, ...day, ...extra, updatedAt: now }));
     setBusy(false);
     if (ok) setG(null); else setGerr("保存できませんでした。入力は残っています。もう一度お試しください。");
   };
+  const archiveItem = (item, list) => attempt(async () => {
+    for (const { id, ...body } of list) await store.current.set(id, { ...body, archived: item.archived, archivedWith: item.archived ? item.id : "", updatedAt: Date.now() });
+    await store.current.set("settings", { subjects: subjects.map(x => x.id === item.id ? item : x) });
+  });
   const toggleGoal = async x => {
     if (!store.current || !ready) return;
     setBusy(true);
@@ -767,7 +825,7 @@ function App({ boot }) {
           done++;
         }
         for (const x of goalsIn) if (!older(x)) await store.current.set(x.id, { text: String(x.text), subject: sid(x.subject), due: /^\d{4}-\d\d-\d\d$/.test(x.due) ? x.due : "",
-          doneAt: +x.doneAt || null, createdAt: +x.createdAt || Date.now(), updatedAt: +x.updatedAt || Date.now() });
+          doneAt: +x.doneAt || null, archived: !!x.archived, archivedWith: x.archivedWith ? sid(x.archivedWith) : "", createdAt: +x.createdAt || Date.now(), updatedAt: +x.updatedAt || Date.now() });
       });
       // 空の状態に復元したときは、手元にファイルがあるので保存済みとみなす
       if (ok && !made.length) await setMeta({ lastExport: Date.now() });
@@ -780,7 +838,7 @@ function App({ boot }) {
   const shown = sel ? byDay[sel] || [] : days.flatMap(d => byDay[d]);
   const here = form?.id && shown.some(l => l.id === form.id);
   const logForm = form && <LogForm {...{ form, setForm, subjects, busy, err }} onSave={save} onDelete={() => setAsk(true)} onClose={() => setForm(null)} />;
-  const goalForm = g && <GoalForm {...{ g, setG, subjects, busy }} err={gerr} onSave={saveGoal} onDelete={() => setAskG(true)} onClose={() => setG(null)} />;
+  const goalForm = g && <GoalForm {...{ g, setG, subjects, busy }} err={gerr} onSave={() => saveGoal()} onArchive={() => saveGoal({ archived: !g.archived, archivedWith: "" })} onDelete={() => setAskG(true)} onClose={() => setG(null)} />;
   return (
     <React.Fragment>
       <header className="header">
@@ -790,7 +848,7 @@ function App({ boot }) {
       </header>
       {newer && <div className="card notice" role="status"><span>新しいバージョンがあります。</span><button type="button" className="editbtn" disabled={!!form || !!g} onClick={() => location.reload()}>更新する</button></div>}
       {note && <p className="card notice" role="status">{note}</p>}
-      {tab === "settings" ? <Settings {...{ logs, subj, subjects, msg, ready, lastExport }} count={logs.length} onExport={exportAll} onImport={importAll} onPdf={(n, b) => deliver(n, b, "application/pdf", "PDF")}
+      {tab === "settings" ? <Settings {...{ goals, logs, subj, subjects, msg, ready, lastExport }} count={logs.length} onExport={exportAll} onArchiveItem={archiveItem} onImport={importAll} onPdf={(n, b) => deliver(n, b, "application/pdf", "PDF")}
         onSubjects={list => attempt(() => store.current.set("settings", { subjects: list }))} />
         : tab === "search" ? <Search {...{ logs, subjects, subj, q, setQ, item, setItem, form, logForm, ready }} onEdit={open} />
         : tab === "goals" ? <Goals {...{ goals, subj, g, goalForm, ready, busy }} onToggle={toggleGoal} onEdit={x => openGoal(x)} onAdd={() => openGoal()} /> : (
