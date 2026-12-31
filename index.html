@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>勉強ログ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="勉強ログ">
+<meta name="theme-color" content="#fbfaf8">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script>
+document.documentElement.classList.add("app");
+// iPhoneで入力欄を押したとき、画面が自動で拡大されるのを防ぐ
+if (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) document.querySelector('meta[name="viewport"]').content += ", maximum-scale=1";
+</script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+*{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+body{font-family:'Hiragino Kaku Gothic ProN','Hiragino Sans','Meiryo','Noto Sans JP','Noto Sans CJK JP',sans-serif;background:#fbfaf8;color:#2d2a3a;color-scheme:light;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overflow-x:clip}
+button,input,select,textarea{font-family:inherit}
+button{user-select:none;-webkit-user-select:none;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid #00000055;outline-offset:1px}
+#root{max-width:480px;margin:0 auto;padding:0 16px calc(80px + env(safe-area-inset-bottom,0px))}
+.header{display:flex;align-items:center;gap:12px;margin:0 -16px 16px;padding:calc(16px + env(safe-area-inset-top,0px)) 20px 16px;border-bottom:1px solid #00000010;background:#fbfaf8;position:sticky;top:0;z-index:20}
+.title{font-size:16px;font-weight:700;letter-spacing:.05em;line-height:1.45}
+.subdate{font-size:11px;line-height:1.45;color:#00000066}
+.card{width:100%;background:#fff;border:1px solid #00000012;border-radius:14px;margin-bottom:10px;overflow:hidden}
+.seclbl{font-size:13px;font-weight:700;color:#2d2a3a;margin:4px 2px 8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root"><h1 class="title">勉強ログ</h1><p class="subdate">読み込み中…</p></div>
+<style>
+.sectabs{display:flex;gap:4px;flex-shrink:0;margin-left:auto}
+.sectab{padding:7px 12px;background:transparent;border:none;border-radius:10px;font-size:14px;color:#00000066;white-space:nowrap}
+.sectab.active{background:#00000008;font-weight:500;color:#2d2a3a}
+.sectab,.nb,.editbtn{position:relative}
+.sectab::after,.nb::after,.editbtn::after{content:"";position:absolute;inset:-8px -2px}
+.monthnav{display:flex;align-items:center;gap:4px;margin-bottom:12px}
+.nb{background:#fff;border:1px solid #00000012;border-radius:9px;width:30px;height:30px;font-size:15px;color:#00000066;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.mlabel{flex:1;background:#fff;border:1px solid #00000012;border-radius:9px;padding:6px 0;display:flex;align-items:center;justify-content:center;gap:2px}
+.mlabel i{font-style:normal;font-size:12px;color:#00000080}
+.statsel{border:none;background:transparent;font-size:12px;font-weight:600;color:#00000099;outline-offset:3px;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center;padding:0 2px;cursor:pointer}
+.backbtn{display:block;margin:-4px auto 10px;border:1px solid #00000014;background:#fff;color:#00000088;font-size:11px;border-radius:12px;padding:3px 12px}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;padding:12px 9px}
+.calwd{text-align:center;font-size:11px;color:#00000066;padding:2px 0 4px}
+.calday{min-width:0;min-height:66px;padding:6px 2px 3px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:12px;color:#00000059;display:flex;flex-direction:column;align-items:stretch;gap:2px}
+.calday>span:first-child{line-height:1.2;text-align:center;margin-bottom:1px}
+.calday.has{background:#00000008;color:#2d2a3a}
+.calday.today>span{font-weight:700;color:#2d2a3a;text-decoration:underline;text-underline-offset:3px}
+.calday.sel{background:#fff;border-color:#00000044;color:#2d2a3a}
+.chip{display:block;font-size:9px;line-height:13px;height:13px;border-radius:4px;padding:0 2px;overflow:hidden;white-space:nowrap;text-align:left;color:#000000a0}
+.calday em{font-style:normal;font-size:9px;line-height:11px;text-align:center;color:#00000077}
+.calnote{font-size:12px;color:#00000066;text-align:center;padding:0 12px 12px}
+.calnote b{font-weight:600;color:#2d2a3a}
+.addbtn{width:100%;background:#fff;border:1px solid #00000012;border-radius:12px;padding:11px 0;font-size:13px;font-weight:600;color:#00000077;margin-bottom:12px}
+.listhead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;margin:4px 2px 8px}
+.listhead .seclbl{margin:0}
+.cardpad{display:flex;gap:12px;padding:14px 16px}
+.bar{width:4px;border-radius:2px;flex-shrink:0;align-self:stretch}
+.body{flex:1;min-width:0}
+.toprow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.rtag{font-size:11px;color:#00000088;border-radius:12px;padding:2px 10px;overflow-wrap:anywhere}
+.rdate{font-size:11px;color:#00000066;white-space:nowrap}
+.ramt{font-size:14px;font-weight:700;white-space:nowrap;margin-left:auto}
+.editbtn{background:transparent;border-radius:10px;padding:5px 12px;font-size:12px;color:#00000077;flex-shrink:0;border:1px solid #00000014;white-space:nowrap}
+.toprow .rdate+.editbtn{margin-left:auto}
+.rparty{font-size:14px;line-height:1.8;color:#3a3548;overflow-wrap:anywhere}
+.rmemo{font-size:13px;color:#00000077;line-height:1.6;margin-top:2px;overflow-wrap:anywhere;white-space:pre-wrap}
+.empty{text-align:center;color:#00000059;font-size:14px;padding:50px 20px}
+.formpad{padding:16px}
+.typesel{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.typepill{border:1px solid #00000012;border-radius:14px;padding:5px 12px;font-size:12px;color:#2d2a3a;background:#fff}
+.typepill[aria-pressed=true]{font-weight:500;border-color:#00000018}
+.frow{display:flex;gap:12px;margin-bottom:12px}
+.ffield{flex:1;min-width:0;margin-bottom:12px}.frow .ffield{margin:0}
+.flabel{display:block;font-size:12px;color:#00000066;margin-bottom:6px}
+.finp{border:1px solid #00000012;border-radius:10px;background:#00000008;font-size:14px;color:#2d2a3a;padding:10px 12px;width:100%;height:42px;display:block;-webkit-appearance:none;appearance:none;text-align:left}
+.finp.amt{text-align:right}
+.finp:focus,.ftext:focus{outline:none;border-color:#00000044}
+.ftext{border:1px solid #00000012;border-radius:10px;background:#00000008;font-size:14px;color:#2d2a3a;line-height:1.7;width:100%;min-height:68px;display:block;padding:10px 12px;overflow:hidden;resize:none}
+.finp::placeholder,.ftext::placeholder{color:#00000059}
+@supports (-webkit-touch-callout:none){html:not(.app) :is(.finp,.ftext,.statsel){font-size:16px}}
+.calcrow{display:flex;gap:6px;margin:0 0 12px}
+.calcrow button{flex:1;border:none;border-radius:10px;height:34px;background:#00000008;font-size:12px;color:#00000077}
+.fbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.fbtn{border:1px solid #00000014;border-radius:16px;font-size:12px;background:transparent;color:#00000077;padding:6px 14px}
+.fbtn.save{font-weight:700;color:#2d2a3a;background:#e6e6e6;border-color:transparent}
+.savemsg{font-size:12px;line-height:1.6;color:#b06b6b;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:14px}
+.row span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.dot{width:14px;height:14px;border-radius:50%;flex-shrink:0}
+.swatches{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-bottom:14px}
+.swatches button{width:28px;height:28px;border-radius:50%;border:1px solid #00000012}
+.swatches button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px #8f8d96}
+input[type=color]{width:44px;height:30px;padding:2px;border:1px solid #00000018;border-radius:8px;background:#fff}
+.btnrow{display:flex;gap:8px;padding:12px 16px}
+.sbtn{flex:1;background:transparent;border-radius:12px;padding:10px 0;font-size:13px;font-weight:600;color:#00000088;border:1px solid #00000014}
+.note{font-size:12px;color:#00000066;padding:0 16px 14px;line-height:1.7}
+.notice{font-size:12px;line-height:1.6;padding:12px 16px;color:#00000088}
+.ver{text-align:center;font-size:11px;color:#00000059;padding:18px 0}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));max-width:380px;margin:auto;background:#fff;border:1px solid #00000018;border-radius:14px;padding:10px 10px 10px 16px;display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#00000088;box-shadow:0 4px 16px #00000014}
+dialog{border:0;margin:auto;background:#fbfaf8;color:#2d2a3a;border-radius:18px;padding:22px 18px 18px;width:calc(100% - 48px);max-width:280px;text-align:center}
+dialog::backdrop{background:#00000066}
+dialog h2{font-size:14px;margin-bottom:6px}
+dialog p{font-size:12px;color:#00000066;margin-bottom:18px;line-height:1.5}
+dialog .fbtns{justify-content:center}
+.notice{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fbtn{position:relative}.fbtn::after{content:"";position:absolute;inset:-7px -3px}
+.listhead .seclbl{font-size:12px;font-weight:400;color:#00000066}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
+<script type="text/babel" data-presets="react">
+{
+const APP_VERSION = "1.2"; // 設定の最後に表示。更新のたびに上げる
+const { useState, useEffect, useRef, useMemo } = React;
+
+/* ---------- 日付と時間 ---------- */
+const WD = ["日", "月", "火", "水", "木", "金", "土"];
+const p2 = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const today = () => ymd(new Date());
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const addMonth = (ym, n) => { const [y, m] = ym.split("-").map(Number); return ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); };
+const label = s => { const d = parse(s); return `${d.getMonth() + 1}月${d.getDate()}日(${WD[d.getDay()]})`; };
+const dur = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? `${h}時間` : "") + (r || !h ? `${r}分` : ""); };
+const total = list => list.reduce((a, l) => a + (l.minutes || 0), 0);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ---------- 科目 ---------- */
+// 人格メモ・家計簿と同じ淡い色
+const COLORS = ["#8fbce8", "#b3d98f", "#f3b0d4", "#a89ce0", "#f7c08a", "#8fd6cf", "#f2d675", "#dcdade"];
+const DEFAULTS = [{ id: "math", name: "数学", color: "#8fbce8" }, { id: "other", name: "その他", color: "#dcdade" }];
+const NONE = { id: "", name: "科目なし", color: "#dcdade" };
+// 1.0で自動的に付いた濃い色は、対応する淡い色で表示する
+const OLD = { "#3f7fbf": "#8fbce8", "#8a8f98": "#dcdade", "#c9584f": "#f3b0d4", "#4f9a6b": "#b3d98f", "#d08a2e": "#f7c08a", "#7a68b8": "#a89ce0", "#2f9aa0": "#8fd6cf", "#c0628f": "#f3b0d4" };
+
+/* ---------- 保存: Claude上では専用DB、それ以外ではIndexedDB ---------- */
+const openLocal = () => new Promise((ok, ng) => {
+  const r = indexedDB.open("study-log", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("docs");
+  r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error);
+});
+async function connect(onDocs, onError) {
+  if (window.claude?.use) {
+    const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    const id = db && user ? await user.id() : null;
+    if (id) {
+      const col = db.collection("data/users/" + id);
+      col.onSnapshot(s => onDocs(Object.fromEntries(s.docs.map(d => [d.id, d.data()])), !s.metadata.fromCache), onError);
+      return { local: false, set: (k, v) => col.doc(k).set(v), del: k => col.doc(k).delete() };
+    }
+  }
+  let idb = await openLocal();
+  const once = (mode, f) => new Promise((ok, ng) => {
+    const tx = idb.transaction("docs", mode), r = f(tx.objectStore("docs"));
+    tx.oncomplete = () => ok(r); tx.onerror = tx.onabort = () => ng(tx.error);
+  });
+  // iPhoneで裏に回している間に接続が切れることがあるため、失敗したら1回だけつなぎ直す
+  const run = async (mode, f) => {
+    try { return await once(mode, f); }
+    catch (e) { if (e?.name === "QuotaExceededError") throw e; idb = await openLocal(); return once(mode, f); }
+  };
+  const load = async () => {
+    let k, v;
+    await run("readonly", s => { k = s.getAllKeys(); v = s.getAll(); });
+    onDocs(Object.fromEntries(k.result.map((x, i) => [x, v.result[i]])), true);
+  };
+  await load();
+  navigator.storage?.persist?.().catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load().catch(() => {}); });
+  return {
+    local: true,
+    set: async (k, v) => { await run("readwrite", s => s.put(v, k)); await load(); },
+    del: async k => { await run("readwrite", s => s.delete(k)); await load(); },
+  };
+}
+
+/* ---------- 部品 ---------- */
+const Field = ({ id, label, children }) => <div className="ffield"><label className="flabel" htmlFor={id}>{label}</label>{children}</div>;
+
+function AutoText({ value, ...rest }) {
+  const ref = useRef();
+  useEffect(() => { const t = ref.current; t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }, [value]);
+  return <textarea ref={ref} className="ftext" rows="1" value={value} {...rest} />;
+}
+
+function Confirm({ note, onYes, onClose }) {
+  const ref = useRef();
+  useEffect(() => { ref.current.showModal(); }, []);
+  return (
+    <dialog ref={ref} aria-label="削除の確認" onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => e.target === ref.current && onClose()}>
+      <h2>削除しますか？</h2><p>{note}</p>
+      <div className="fbtns">
+        <button type="button" className="fbtn" style={{ background: "#e6e6e6", color: "#2d2a3a", fontWeight: 700 }} onClick={onYes}>削除</button>
+        <button type="button" className="fbtn" autoFocus onClick={onClose}>キャンセル</button>
+      </div>
+    </dialog>
+  );
+}
+
+function MonthNav({ ym, go, minYear }) {
+  const y = +ym.slice(0, 4), m = +ym.slice(5), cur = today().slice(0, 7), top = Math.max(+cur.slice(0, 4) + 1, y), low = Math.min(minYear, y);
+  return (
+    <React.Fragment>
+      <div className="monthnav">
+        <button type="button" className="nb" aria-label="前の月" onClick={() => go(addMonth(ym, -1))}>‹</button>
+        <div className="mlabel">
+          <select id="year" className="statsel" aria-label="年" value={y} onChange={e => go(`${e.target.value}-${p2(m)}`)}>
+            {Array.from({ length: top - low + 1 }, (_, i) => <option key={i} value={top - i}>{top - i}</option>)}</select><i>年</i>
+          <select id="month" className="statsel" aria-label="月" value={m} onChange={e => go(`${y}-${p2(+e.target.value)}`)}>
+            {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select><i>月</i>
+        </div>
+        <button type="button" className="nb" aria-label="次の月" onClick={() => go(addMonth(ym, 1))}>›</button>
+      </div>
+      {ym !== cur && <button type="button" className="backbtn" onClick={() => go(cur)}>今月へ</button>}
+    </React.Fragment>
+  );
+}
+
+function Calendar({ ym, sel, byDay, subj, onPick }) {
+  const [y, m] = ym.split("-").map(Number);
+  const lead = new Date(y, m - 1, 1).getDay(), n = new Date(y, m, 0).getDate(), now = today();
+  return (
+    <div className="calgrid">
+      {WD.map(w => <div key={w} className="calwd">{w}</div>)}
+      {Array.from({ length: lead }, (_, i) => <span key={"b" + i} />)}
+      {Array.from({ length: n }, (_, i) => {
+        const key = `${ym}-${p2(i + 1)}`, logs = byDay[key] || [], show = logs.length > 3 ? 2 : 3;
+        return (
+          <button key={key} type="button" aria-pressed={sel === key} aria-label={`${label(key)} ログ${logs.length}件`}
+            className={"calday" + (logs.length ? " has" : "") + (key === now ? " today" : "") + (sel === key ? " sel" : "")} onClick={() => onPick(key)}>
+            <span>{i + 1}</span>
+            {logs.slice(0, show).map(l => <span key={l.id} className="chip" style={{ background: subj(l.subject).color + "73" }}>{l.title || subj(l.subject).name}</span>)}
+            {logs.length > show && <em>+{logs.length - show}</em>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function LogForm({ form, setForm, subjects, busy, onSave, onDelete, onClose, err }) {
+  const up = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  return (
+    <form className="card formpad" aria-label={form.id ? "ログを編集" : "ログを記録"} onSubmit={e => { e.preventDefault(); onSave(); }}>
+      <div className="seclbl" style={{ margin: "0 0 14px" }}>{form.id ? "ログを編集" : "ログを記録"}</div>
+      <div className="typesel" role="group" aria-label="科目">{subjects.map(s =>
+        <button key={s.id} type="button" className="typepill" aria-pressed={form.subject === s.id}
+          style={form.subject === s.id ? { background: s.color + "73" } : null} onClick={() => up("subject", s.id)}>{s.name}</button>)}</div>
+      <div className="frow">
+        <Field id="date" label="日付"><input id="date" className="finp" type="date" required value={form.date} onChange={e => up("date", e.target.value)} /></Field>
+        <Field id="minutes" label="時間（分）"><input id="minutes" className="finp amt" inputMode="numeric" autoComplete="off" value={form.minutes} placeholder="0"
+          onChange={e => up("minutes", e.target.value.normalize("NFKC").replace(/\D/g, "").slice(0, 4))} /></Field>
+      </div>
+      <div className="calcrow">{[5, 15, 30, 60].map(n =>
+        <button key={n} type="button" aria-label={`${n}分を足す`} onClick={() => up("minutes", String((+form.minutes || 0) + n))}>+{n}</button>)}</div>
+      <Field id="title" label="内容"><input id="title" className="finp" value={form.title} maxLength="100" autoComplete="off" placeholder="二次関数の最大・最小 など" onChange={e => up("title", e.target.value)} /></Field>
+      <Field id="memo" label="メモ"><AutoText id="memo" maxLength="5000" value={form.memo} placeholder="わかったこと、つまずいたところ" onChange={e => up("memo", e.target.value)} /></Field>
+      {err && <p className="savemsg" role="alert">{err}</p>}
+      <div className="fbtns">
+        {form.id && <button type="button" className="fbtn" disabled={busy} onClick={onDelete}>削除</button>}
+        <button type="button" className="fbtn cancel" disabled={busy} onClick={onClose}>キャンセル</button>
+        <button className="fbtn save" disabled={busy}>{busy ? "保存中…" : form.id ? "保存" : "記録"}</button>
+      </div>
+    </form>
+  );
+}
+
+function SubjectForm({ init, canDelete, onSave, onDelete, onClose }) {
+  const [name, setName] = useState(init.name);
+  const [color, setColor] = useState(init.color);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async e => {
+    e.preventDefault();
+    if (!name.trim()) return setErr("科目名を入力してください。");
+    setBusy(true);
+    if (!await onSave({ ...init, name: name.trim(), color })) { setErr("保存できませんでした。もう一度お試しください。"); setBusy(false); }
+  };
+  return (
+    <form style={{ padding: "8px 0 12px" }} onSubmit={save}>
+      <Field id="subname" label="科目名"><input id="subname" className="finp" maxLength="20" autoComplete="off" value={name} onChange={e => setName(e.target.value)} /></Field>
+      <span className="flabel" style={{ marginBottom: 8 }}>色</span>
+      <div className="swatches">
+        {COLORS.map((c, i) => <button key={c} type="button" aria-label={"色" + (i + 1)} aria-pressed={c === color} style={{ background: c }} onClick={() => setColor(c)} />)}
+        <input id="subcolor" type="color" aria-label="ほかの色を選ぶ" value={color} onChange={e => setColor(e.target.value)} />
+      </div>
+      {err && <p className="savemsg" role="alert">{err}</p>}
+      <div className="fbtns">
+        {canDelete && <button type="button" className="fbtn" disabled={busy} onClick={onDelete}>削除</button>}
+        <button type="button" className="fbtn cancel" disabled={busy} onClick={onClose}>キャンセル</button>
+        <button className="fbtn save" disabled={busy}>保存</button>
+      </div>
+    </form>
+  );
+}
+
+function Settings({ subjects, count, ready, onSubjects, onExport, onImport, msg }) {
+  const [open, setOpen] = useState(null);
+  const [ask, setAsk] = useState(null);
+  const [err, setErr] = useState("");
+  const file = useRef();
+  const put = async list => { const ok = await onSubjects(list); if (ok) setOpen(null); return ok; };
+  return (
+    <main>
+      <h2 className="seclbl">科目</h2>
+      <div className="card" style={{ padding: "7px 16px" }}>
+        {subjects.map(s => open === s.id
+          ? <SubjectForm key={s.id} init={s} canDelete={subjects.length > 1} onClose={() => setOpen(null)} onDelete={() => { setErr(""); setAsk(s); }}
+              onSave={v => put(subjects.map(x => x.id === s.id ? v : x))} />
+          : <div className="row" key={s.id}><span className="dot" style={{ background: s.color }} /><span>{s.name}</span>
+              <button type="button" className="editbtn" aria-label={s.name + "を編集"} disabled={!ready || !!open} onClick={() => setOpen(s.id)}>編集</button></div>)}
+        {err && <p className="savemsg" role="alert">{err}</p>}
+      </div>
+      {open === "new"
+        ? <div className="card" style={{ padding: "7px 16px" }}><SubjectForm init={{ id: newId(), name: "", color: COLORS.find(c => !subjects.some(s => s.color === c)) || COLORS[0] }}
+            onClose={() => setOpen(null)} onSave={v => put([...subjects, v])} /></div>
+        : <button type="button" className="addbtn" disabled={!ready || !!open} onClick={() => setOpen("new")}>＋ 科目を追加</button>}
+      <h2 className="seclbl" style={{ marginTop: 14 }}>バックアップ</h2>
+      <div className="card">
+        <div className="btnrow">
+          <button type="button" className="sbtn" disabled={!ready} onClick={onExport}>保存する</button>
+          <button type="button" className="sbtn" disabled={!ready} onClick={() => file.current.click()}>復元する</button>
+          <input ref={file} id="import" type="file" accept=".json,application/json" hidden onChange={e => { const f = e.target.files[0]; e.target.value = ""; if (f) onImport(f); }} />
+        </div>
+        <p className="note" role="status">{msg || `ログ${count}件と科目を1つのファイルに保存します。復元すると、今あるログに追加されます。`}</p>
+      </div>
+      <p className="ver">バージョン {APP_VERSION}</p>
+      {ask && <Confirm note="この科目のログは消えず、「科目なし」と表示されます" onClose={() => setAsk(null)} onYes={async () => {
+        const id = ask.id; setAsk(null);
+        if (!await put(subjects.filter(x => x.id !== id))) setErr("削除できませんでした。もう一度お試しください。");
+      }} />}
+    </main>
+  );
+}
+
+/* ---------- 画面 ---------- */
+function App({ boot }) {
+  const [docs, setDocs] = useState({});
+  const [ready, setReady] = useState(false);
+  const [note, setNote] = useState("");
+  const [ym, setYm] = useState(boot.ym || today().slice(0, 7));
+  const [sel, setSel] = useState(boot.sel || null);
+  const [form, setForm] = useState(boot.form || null);
+  const [tab, setTab] = useState(boot.tab || "home");
+  const [ask, setAsk] = useState(false);
+  const [newer, setNewer] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [msg, setMsg] = useState("");
+  const [toast, setToast] = useState(null);
+  const [, tick] = useState(0);
+  const store = useRef(null);
+  const state = useRef({}); state.current = { ym, sel, form, tab };
+
+  useEffect(() => {
+    window.claude?.hot?.snapshot?.(() => state.current);
+    let fresh = false;
+    const slow = setTimeout(() => setNote("データの読み込みに時間がかかっています。通信状態を確認してください。"), 10000);
+    connect((d, sure) => {
+      setDocs(d);
+      if (sure && !fresh) { fresh = true; clearTimeout(slow); setNote(""); setReady(true); }
+    }, () => { clearTimeout(slow); setReady(false); setNote("保存先とつながらなくなりました。ページを開き直してください。"); })
+      .then(s => { store.current = s; if (s.local && window.claude?.use) setNote("サインイン情報を確認できないため、この端末のブラウザにだけ保存します。"); })
+      .catch(() => { clearTimeout(slow); setNote("保存先を開けませんでした。ページを開き直してください。"); });
+    const vis = () => tick(n => n + 1);
+    document.addEventListener("visibilitychange", vis);
+    const upd = () => setNewer(true);
+    window.addEventListener("study-log-update", upd);
+    return () => { document.removeEventListener("visibilitychange", vis); window.removeEventListener("study-log-update", upd); };
+  }, []);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 7000); return () => clearTimeout(t); }, [toast]);
+
+  const subjects = (docs.settings?.subjects || DEFAULTS).map(s => ({ ...s, color: OLD[s.color] || s.color }));
+  const subj = id => subjects.find(s => s.id === id) || NONE;
+  const logs = useMemo(() => Object.entries(docs).filter(([k, v]) => k.startsWith("log-") && v.date)
+    .map(([k, v]) => ({ ...v, id: k })).sort((a, b) => a.createdAt - b.createdAt), [docs]);
+  const byDay = useMemo(() => logs.reduce((o, l) => ((o[l.date] ||= []).push(l), o), {}), [logs]);
+  const month = logs.filter(l => l.date.startsWith(ym));
+  const days = [...new Set(month.map(l => l.date))].sort().reverse();
+
+  const go = n => { setYm(n); setSel(null); };
+  const open = l => {
+    setErr("");
+    setForm(l ? { id: l.id, createdAt: l.createdAt, subject: l.subject, title: l.title, minutes: l.minutes ? String(l.minutes) : "", date: l.date, memo: l.memo }
+      : { subject: logs.length ? subj([...logs].sort((a, b) => b.createdAt - a.createdAt)[0].subject).id || subjects[0].id : subjects[0].id,
+          title: "", minutes: "", date: sel || today(), memo: "" });
+  };
+  const attempt = async f => { try { await f(); return true; } catch (e) { console.error(e); return false; } };
+  const save = async () => {
+    if (!store.current || !ready) return setErr("保存先に接続中です。少し待ってからもう一度押してください。");
+    if (!form.title.trim() && !form.memo.trim() && !+form.minutes) return setErr("内容・時間・メモのどれかを入力してください。");
+    setBusy(true); setErr("");
+    const now = Date.now();
+    const ok = await attempt(() => store.current.set(form.id || "log-" + newId(), {
+      subject: form.subject, title: form.title.trim(), minutes: +form.minutes || 0, date: form.date, memo: form.memo.trim(),
+      createdAt: form.createdAt || now, updatedAt: now }));
+    setBusy(false);
+    if (!ok) return setErr("保存できませんでした。入力は残っています。もう一度お試しください。");
+    setYm(form.date.slice(0, 7)); setSel(s => s && form.date); setForm(null);
+  };
+  const remove = async () => {
+    const old = docs[form.id], id = form.id;
+    if (!store.current || !ready) return setErr("保存先に接続中です。少し待ってからもう一度押してください。");
+    setBusy(true);
+    const ok = await attempt(() => store.current.del(id));
+    setBusy(false);
+    if (!ok) return setErr("削除できませんでした。もう一度お試しください。");
+    setForm(null);
+    setToast({ text: "ログを削除しました", undo: async () => {
+      setToast(await attempt(() => store.current.set(id, { ...old })) ? null : { text: "元に戻せませんでした" });
+    } });
+  };
+  const exportAll = async () => {
+    const data = JSON.stringify({ app: "study-log", version: 1, subjects, logs }, null, 1), filename = `study-log-${today()}.json`;
+    try {
+      if (window.claude?.use) {
+        const d = await window.claude.use("downloads");
+        if (!d) return setMsg("この画面では書き出しを使えません。");
+        await d.save({ filename, data });
+      } else {
+        const f = new File([data], filename, { type: "application/json" });
+        if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] });
+        else { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+      }
+      setMsg("バックアップを書き出しました。");
+    } catch { setMsg("書き出しは完了しませんでした。"); }
+  };
+  const importAll = file => {
+    const r = new FileReader();
+    r.onerror = () => setMsg("ファイルを読めませんでした。");
+    r.onload = async () => {
+      let d; try { d = JSON.parse(r.result); } catch { }
+      if (d?.app !== "study-log" || !Array.isArray(d.logs)) return setMsg("勉強ログのバックアップファイルではありません。");
+      if (!store.current || !ready) return setMsg("保存先に接続中です。少し待ってからお試しください。");
+      const good = d.logs.filter(l => /^log-[\w-]+$/.test(l?.id) && /^\d{4}-\d\d-\d\d$/.test(l.date));
+      setMsg("読み込み中…");
+      let done = 0;
+      const ok = await attempt(async () => {
+        const have = new Set(subjects.map(s => s.id));
+        const add = (Array.isArray(d.subjects) ? d.subjects : []).filter(s => s && !have.has(s.id) && /^#[0-9a-f]{6}$/i.test(s.color))
+          .map(s => ({ id: String(s.id), name: String(s.name).slice(0, 20), color: s.color }));
+        if (add.length) await store.current.set("settings", { subjects: [...subjects, ...add] });
+        for (const l of good) {
+          await store.current.set(l.id, { subject: String(l.subject || ""), title: String(l.title || ""), minutes: Math.max(0, Math.floor(+l.minutes) || 0),
+            date: l.date, memo: String(l.memo || ""), createdAt: +l.createdAt || Date.now(), updatedAt: +l.updatedAt || Date.now() });
+          done++;
+        }
+      });
+      setMsg(ok ? `${done}件を読み込みました。` : `${done}件まで読み込んだところで止まりました。もう一度お試しください。`);
+    };
+    r.readAsText(file);
+  };
+
+  const now = new Date();
+  const shown = sel ? byDay[sel] || [] : days.flatMap(d => byDay[d]);
+  const here = form?.id && shown.some(l => l.id === form.id);
+  const logForm = form && <LogForm {...{ form, setForm, subjects, busy, err }} onSave={save} onDelete={() => setAsk(true)} onClose={() => setForm(null)} />;
+  return (
+    <React.Fragment>
+      <header className="header">
+        <div><h1 className="title">勉強ログ</h1><p className="subdate">{now.getFullYear()}年{now.getMonth() + 1}月{now.getDate()}日{WD[now.getDay()]}曜日</p></div>
+        <nav className="sectabs">{[["home", "ホーム"], ["settings", "設定"]].map(([k, t]) =>
+          <button key={k} type="button" className={"sectab" + (tab === k ? " active" : "")} aria-current={tab === k ? "page" : undefined} onClick={() => { setMsg(""); setTab(k); }}>{t}</button>)}</nav>
+      </header>
+      {newer && <div className="card notice" role="status"><span>新しいバージョンがあります。</span><button type="button" className="editbtn" disabled={!!form} onClick={() => location.reload()}>更新する</button></div>}
+      {note && <p className="card notice" role="status">{note}</p>}
+      {tab === "settings" ? <Settings {...{ subjects, msg, ready }} count={logs.length} onExport={exportAll} onImport={importAll}
+        onSubjects={list => attempt(() => store.current.set("settings", { subjects: list }))} /> : (
+        <main>
+          <MonthNav ym={ym} go={go} minYear={Math.min(now.getFullYear() - 5, ...logs.map(l => +l.date.slice(0, 4)))} />
+          <section className="card" aria-label="カレンダー">
+            <Calendar {...{ ym, sel, byDay, subj }} onPick={d => setSel(s => s === d ? null : d)} />
+            <p className="calnote">合計 <b>{dur(total(month))}</b>　勉強した日 <b>{days.length}日</b></p>
+          </section>
+          {form && !here ? logForm : <button type="button" className="addbtn" disabled={!ready || !!form} onClick={() => open()}>＋ 記録する</button>}
+          <div className="listhead">
+            <h2 className="seclbl">{sel ? label(sel) : `${+ym.slice(5)}月のログ`}　{shown.length}件{shown.length > 0 && `　${dur(total(shown))}`}</h2>
+            {sel && <button type="button" className="editbtn" onClick={() => setSel(null)}>月全体を表示</button>}
+          </div>
+          {shown.map(l => { if (form?.id === l.id) return <React.Fragment key={l.id}>{logForm}</React.Fragment>; const s = subj(l.subject); return (
+            <article key={l.id} className="card cardpad">
+              <div className="bar" style={{ background: s.color }} />
+              <div className="body">
+                <div className="toprow"><span className="rtag" style={{ background: s.color + "73" }}>{s.name}</span><span className="rdate">{label(l.date)}</span>
+                  {l.minutes > 0 && <span className="ramt">{dur(l.minutes)}</span>}
+                  <button type="button" className="editbtn" disabled={!ready || !!form} onClick={() => open(l)}>編集</button></div>
+                {l.title && <p className="rparty">{l.title}</p>}
+                {l.memo && <p className="rmemo">{l.memo}</p>}
+              </div>
+            </article>); })}
+          {!shown.length && <p className="empty">{!ready ? "読み込み中…" : sel ? "この日のログはありません" : "この月のログはありません"}</p>}
+        </main>)}
+      {ask && form && <Confirm note="直後の「元に戻す」で復元できます" onClose={() => setAsk(false)} onYes={() => { setAsk(false); remove(); }} />}
+      {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button type="button" className="editbtn" onClick={toast.undo}>元に戻す</button>}</div>}
+    </React.Fragment>
+  );
+}
+const start = d => ReactDOM.createRoot(document.getElementById("root")).render(<App boot={d || {}} />);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
+}
+</script>
+<script>
+if ("serviceWorker" in navigator) addEventListener("load", () => {
+  navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
+  // 入力中の内容を守るため自動では読み込み直さず、画面のほうが古いときだけ案内を出す
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const ver = t => /const APP_VERSION = "([^"]+)"/.exec(t)?.[1];
+    fetch("./index.html", { cache: "no-store" }).then(r => r.text()).then(t => {
+      const now = ver(document.querySelector('script[type="text/babel"]').textContent);
+      if (ver(t) && ver(t) !== now) dispatchEvent(new Event("study-log-update"));
+    }).catch(() => {});
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {}); });
+});
+</script>
+</body>
+</html>
