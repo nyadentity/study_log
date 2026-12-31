@@ -48,14 +48,16 @@ button:disabled{opacity:.35;cursor:default}
 .mlabel i{font-style:normal;font-size:12px;color:#00000080}
 .statsel{border:none;background:transparent;font-size:12px;font-weight:600;color:#00000099;outline-offset:3px;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center;padding:0 2px;cursor:pointer}
 .backbtn{display:block;margin:-4px auto 10px;border:1px solid #00000014;background:#fff;color:#00000088;font-size:11px;border-radius:12px;padding:3px 12px}
-.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;padding:12px 9px}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px 1px;padding:12px 3px}
 .calwd{text-align:center;font-size:11px;color:#00000066;padding:2px 0 4px}
-.calday{min-width:0;min-height:62px;padding:6px 2px 3px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:12px;color:#00000059;display:flex;flex-direction:column;align-items:stretch;gap:2px}
+.calday{min-width:0;min-height:62px;padding:5px 0 3px;border:1px solid transparent;border-radius:7px;background:transparent;font-size:12px;color:#00000059;display:flex;flex-direction:column;align-items:stretch;gap:2px;overflow:hidden}
 .calday>span:first-child{line-height:1.2;text-align:center;margin-bottom:1px}
 .calday.has{background:#00000008;color:#2d2a3a}
 .calday.today>span:first-child{font-weight:700;color:#2d2a3a;text-decoration:underline;text-underline-offset:3px}
 .calday.sel{background:#fff;border-color:#00000044;color:#2d2a3a}
-.chip{display:block;font-size:9px;line-height:13px;height:13px;border-radius:4px;padding:0 2px;overflow:hidden;white-space:nowrap;text-align:left;color:#000000a0}
+.chip{display:block;flex:none;overflow:hidden;font-size:8.5px;line-height:14px;height:14px;border-radius:3px;margin:0 1px;padding:0 1px;text-align:left;color:#000000a0}
+.chip>span{display:block;overflow:hidden;white-space:nowrap;padding-left:.5px}
+.chip>.cut{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 13px),transparent 99%);mask-image:linear-gradient(to right,#000 calc(100% - 13px),transparent 99%)}
 .calday em{font-style:normal;font-size:9px;line-height:11px;text-align:center;color:#00000077}
 .calnote{font-size:11px;color:#00000066;text-align:center;padding:0 12px 12px}
 .calnote b{font-weight:600;color:#2d2a3a}
@@ -131,13 +133,14 @@ dialog .fbtns{justify-content:center}
 .remind p{flex:1;font-size:12px;line-height:1.6;color:#00000088}
 .rclose{position:relative;border:none;background:transparent;color:#00000059;font-size:16px;line-height:1;width:28px;height:28px;flex-shrink:0}
 .rclose::after{content:"";position:absolute;inset:-8px -4px}
+.calday.hol>span:first-child,.calwd.hol{color:#d05f5f}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
 <script type="text/babel" data-presets="react">
 {
-const APP_VERSION = "1.8"; // 設定の最後に表示。更新のたびに上げる
+const APP_VERSION = "2.3"; // 設定の最後に表示。更新のたびに上げる
 const { useState, useEffect, useRef, useMemo } = React;
 
 /* ---------- 日付 ---------- */
@@ -199,6 +202,125 @@ async function connect(onDocs, onError) {
   };
 }
 
+/* ---------- 祝日（今の法律のルールで計算。振替休日・国民の休日を含む） ---------- */
+const HOL = {};
+const holidays = y => {
+  if (HOL[y]) return HOL[y];
+  const s = new Set(), k = (m, d) => ymd(new Date(y, m - 1, d)), add = (m, d) => s.add(k(m, d));
+  const mon = (m, n) => add(m, 1 + (8 - new Date(y, m - 1, 1).getDay()) % 7 + (n - 1) * 7); // 第n月曜
+  const eq = b => Math.floor(b + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)); // 春分・秋分
+  [[1, 1], [2, 11], [3, eq(20.8431)], [4, 29], [5, 3], [5, 4], [5, 5], [9, eq(23.2488)], [11, 3], [11, 23]].forEach(d => add(...d));
+  mon(1, 2); mon(9, 3);
+  if (y >= 2020) add(2, 23); else if (y !== 2019) add(12, 23);
+  if (y === 2019) { add(5, 1); add(10, 22); }
+  if (y === 2020) [[7, 23], [7, 24], [8, 10]].forEach(d => add(...d));
+  else if (y === 2021) [[7, 22], [7, 23], [8, 8]].forEach(d => add(...d));
+  else { mon(7, 3); mon(10, 2); if (y >= 2016) add(8, 11); }
+  const next = (key, n) => { const d = parse(key); d.setDate(d.getDate() + n); return ymd(d); };
+  const base = [...s];
+  base.forEach(d => { const t = next(d, 1); if (!s.has(t) && base.includes(next(d, 2))) s.add(t); }); // 祝日にはさまれた日
+  base.forEach(d => { if (parse(d).getDay()) return; let t = next(d, 1); while (s.has(t)) t = next(t, 1); s.add(t); }); // 振替休日
+  return HOL[y] = s;
+};
+const isRed = d => parse(d).getDay() === 0 || holidays(+d.slice(0, 4)).has(d);
+
+/* ---------- 項目ごとの記録一覧をPDFにする（家計簿と同じ方式: 端末の日本語フォントで描いて画像として収める） ---------- */
+function buildPdf(name, color, list) {
+  const W = 1240, H = 1754, L = 100, R = W - 100, BOTTOM = H - 120, INK = "#2d2a3a", SUB = "#6f6d77";
+  const FONT = "px 'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP','Meiryo',sans-serif";
+  const cv = document.createElement("canvas"), pages = []; cv.width = W; cv.height = H;
+  const g = cv.getContext("2d"); let y = 0;
+  const put = (t, x, yy, size, c, bold, align) => { g.font = (bold ? "bold " : "") + size + FONT; g.fillStyle = c; g.textAlign = align || "left"; g.fillText(t, x, yy); };
+  const rule = (yy, c) => { g.fillStyle = c; g.fillRect(L, yy, R - L, 1.5); };
+  const wrap = (str, size, w, bold) => {
+    g.font = (bold ? "bold " : "") + size + FONT;
+    return String(str).split("\n").flatMap(p => {
+      const out = []; let cur = "";
+      // 句読点や閉じかっこは行の頭に置かない
+      for (const ch of p) if (cur && g.measureText(cur + ch).width > w && !"、。，．,.）)」』】！？!?".includes(ch)) { out.push(cur); cur = ch; } else cur += ch;
+      return [...out, cur];
+    });
+  };
+  const slash = d => d.replace(/-/g, "/");
+  const begin = () => { g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H); y = 130; };
+  const finish = () => {
+    put(String(pages.length + 1), W / 2, H - 60, 20, "#8a8892", false, "center");
+    const img = cv.toDataURL("image/jpeg", 0.9);
+    if (!img.startsWith("data:image/jpeg")) throw new Error("画像を作れませんでした");
+    pages.push(Uint8Array.from(atob(img.split(",")[1]), c => c.charCodeAt(0)));
+  };
+  const room = h => { if (y + h <= BOTTOM) return; finish(); begin(); put(`${name}　続き`, L, y - 30, 20, SUB); y += 20; };
+
+  begin();
+  put("勉強ログ", L, y, 22, SUB); y += 58;
+  const head = wrap(name, 40, R - L - 30, true);
+  g.fillStyle = color; g.fillRect(L, y - 36, 8, head.length * 52 - 8);
+  head.forEach(t => { put(t, L + 26, y, 40, INK, true); y += 52; });
+  const from = slash(list[0].date), to = slash(list[list.length - 1].date);
+  put(`${from === to ? from : from + "〜" + to}　${list.length}件`, L + 26, y, 24, SUB); y += 34;
+  rule(y, "#c9c8cc"); y += 52;
+  const X = L + 210, w = R - X;
+  for (const l of list) {
+    const rows = [...(l.title ? wrap(l.title, 24, w).map(t => [t, 24, INK, 38]) : []), ...(l.memo ? wrap(l.memo, 21, w).map(t => [t, 21, SUB, 33]) : [])];
+    const all = rows.reduce((n, r) => n + r[3], 0); // 短いログは途中で分けず、長いメモだけページをまたいで続ける
+    rows.forEach(([t, size, c, h], i) => {
+      room(i ? h : all <= 600 ? all : 120);
+      if (i === 0) put(`${slash(l.date)}(${WD[parse(l.date).getDay()]})`, L, y, 21, SUB);
+      put(t, X, y, size, c); y += h;
+    });
+    rule(y - 12, "#ececee"); y += 34;
+  }
+  finish();
+
+  const enc = new TextEncoder(), parts = [], offs = [], num = 2 + pages.length * 3; let pos = 0;
+  const add = b => { if (typeof b === "string") b = enc.encode(b); parts.push(b); pos += b.length; };
+  const obj = (n, dict, bin) => { offs[n] = pos; add(`${n} 0 obj\n${dict}`); if (bin) { add("\nstream\n"); add(bin); add("\nendstream"); } add("\nendobj\n"); };
+  add("%PDF-1.4\n"); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj(1, "<</Type/Catalog/Pages 2 0 R>>");
+  obj(2, `<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}]>>`);
+  pages.forEach((jpg, i) => {
+    const n = 3 + i * 3, draw = enc.encode("q 595.28 0 0 841.89 0 0 cm /I Do Q");
+    obj(n, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]/Resources<</XObject<</I ${n + 2} 0 R>>>>/Contents ${n + 1} 0 R>>`);
+    obj(n + 1, `<</Length ${draw.length}>>`, draw);
+    obj(n + 2, `<</Type/XObject/Subtype/Image/Width ${W}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>`, jpg);
+  });
+  const xref = pos;
+  add(`xref\n0 ${num + 1}\n0000000000 65535 f \n${offs.slice(1).map(v => String(v).padStart(10, "0") + " 00000 n \n").join("")}`);
+  add(`trailer\n<</Size ${num + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: "application/pdf" });
+}
+
+function PdfCard({ logs, subjects, subj, ready, onSave }) {
+  const [pick, setPick] = useState(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const of = id => logs.filter(l => subj(l.subject).id === id);
+  const items = [...subjects.filter(s => !s.archived), ...subjects.filter(s => s.archived), subj("")].filter(s => of(s.id).length);
+  const cur = items.find(s => s.id === pick);
+  const save = async () => {
+    setBusy(true); setMsg("");
+    const list = of(cur.id).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
+    let text;
+    try { text = await onSave(`勉強ログ_${cur.name.replace(/[\\/:*?"<>|\s]+/g, "_")}_${today()}.pdf`, buildPdf(cur.name, cur.color, list)); }
+    catch (e) { console.error(e); text = "PDFを作れませんでした。もう一度お試しください。"; }
+    setMsg(text); setBusy(false);
+  };
+  return (
+    <React.Fragment>
+      <h2 className="seclbl" style={{ marginTop: 14 }}>記録一覧をPDFで保存</h2>
+      <div className="card" style={{ padding: "14px 16px" }}>
+        {items.length === 0 ? <p className="note" style={{ padding: 0 }}>ログを記録すると、項目ごとにPDFで保存できます。</p> : <React.Fragment>
+          <div className="typesel" role="group" aria-label="PDFにする項目">{items.map(s =>
+            <button key={s.id} type="button" className="typepill" aria-pressed={cur?.id === s.id} style={cur?.id === s.id ? { background: s.color + "73" } : s.archived ? { color: "#00000077" } : null}
+              onClick={() => { setPick(s.id); setMsg(""); }}>{s.name}<small>{of(s.id).length}件</small></button>)}</div>
+          <button type="button" className="sbtn" style={{ width: "100%" }} disabled={!ready || !cur || busy} onClick={save}>PDFで保存</button>
+          <p className="note" style={{ padding: "10px 0 0" }} role="status">{msg || (cur ? `「${cur.name}」の${of(cur.id).length}件を、古い順に並べて保存します。` : "項目を選んでください。")}</p>
+        </React.Fragment>}
+      </div>
+    </React.Fragment>
+  );
+}
+
 /* ---------- 部品 ---------- */
 const Field = ({ id, label, children }) => <div className="ffield"><label className="flabel" htmlFor={id}>{label}</label>{children}</div>;
 
@@ -241,20 +363,31 @@ function MonthNav({ ym, go, minYear }) {
   );
 }
 
+// カレンダー内のログ。1行に収まらないときだけ、最後の文字を透けるように薄くする
+function Chip({ color, text }) {
+  const ref = useRef();
+  useEffect(() => {
+    const fit = () => { const e = ref.current; if (!e) return; e.classList.remove("cut"); e.classList.toggle("cut", e.scrollWidth > e.clientWidth); };
+    fit(); window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [text]);
+  return <span className="chip" style={{ background: color + "73" }}><span ref={ref}>{text}</span></span>;
+}
+
 function Calendar({ ym, sel, byDay, subj, onPick }) {
   const [y, m] = ym.split("-").map(Number);
   const lead = new Date(y, m - 1, 1).getDay(), n = new Date(y, m, 0).getDate(), now = today();
   return (
     <div className="calgrid">
-      {WD.map(w => <div key={w} className="calwd">{w}</div>)}
+      {WD.map((w, i) => <div key={w} className={"calwd" + (i === 0 ? " hol" : "")}>{w}</div>)}
       {Array.from({ length: lead }, (_, i) => <span key={"b" + i} />)}
       {Array.from({ length: n }, (_, i) => {
         const key = `${ym}-${p2(i + 1)}`, logs = byDay[key] || [], show = logs.length > 3 ? 2 : 3;
         return (
-          <button key={key} type="button" aria-pressed={sel === key} aria-label={`${label(key)} ログ${logs.length}件`}
-            className={"calday" + (logs.length ? " has" : "") + (key === now ? " today" : "") + (sel === key ? " sel" : "")} onClick={() => onPick(key)}>
+          <button key={key} type="button" aria-pressed={sel === key} aria-label={`${label(key)}${holidays(y).has(key) ? " 祝日" : ""} ログ${logs.length}件`}
+            className={"calday" + (isRed(key) ? " hol" : "") + (logs.length ? " has" : "") + (key === now ? " today" : "") + (sel === key ? " sel" : "")} onClick={() => onPick(key)}>
             <span>{i + 1}</span>
-            {logs.slice(0, show).map(l => <span key={l.id} className="chip" style={{ background: subj(l.subject).color + "73" }}>{l.title || subj(l.subject).name}</span>)}
+            {logs.slice(0, show).map(l => <Chip key={l.id} color={subj(l.subject).color} text={l.title || subj(l.subject).name} />)}
             {logs.length > show && <em>+{logs.length - show}</em>}
           </button>
         );
@@ -412,7 +545,7 @@ function Goals({ goals, subj, g, goalForm, ready, busy, onAdd, onEdit, onToggle 
   );
 }
 
-function Settings({ subjects, count, ready, lastExport, onSubjects, onExport, onImport, msg }) {
+function Settings({ logs, subj, onPdf, subjects, count, ready, lastExport, onSubjects, onExport, onImport, msg }) {
   const [open, setOpen] = useState(null);
   const [ask, setAsk] = useState(null);
   const [err, setErr] = useState("");
@@ -439,6 +572,7 @@ function Settings({ subjects, count, ready, lastExport, onSubjects, onExport, on
         <div className="card" style={{ padding: "7px 16px" }}>{old.map(row)}</div>
         <p className="note" style={{ padding: "0 2px 6px" }}>記録するときの選択肢には出ません。ログはホームと検索でこれまでどおり見られます。</p>
       </React.Fragment>}
+      <PdfCard {...{ logs, subjects, subj, ready }} onSave={onPdf} />
       <h2 className="seclbl" style={{ marginTop: 14 }}>バックアップ</h2>
       <div className="card">
         <div className="btnrow">
@@ -446,7 +580,7 @@ function Settings({ subjects, count, ready, lastExport, onSubjects, onExport, on
           <button type="button" className="sbtn" disabled={!ready} onClick={() => file.current.click()}>復元する</button>
           <input ref={file} id="import" type="file" accept=".json,application/json" hidden onChange={e => { const f = e.target.files[0]; e.target.value = ""; if (f) onImport(f); }} />
         </div>
-        <p className="note" role="status">{msg || `ログ${count}件と、目標・項目を1つのファイルに保存します。復元すると、今あるデータに追加されます。`}{lastExport > 0 && <React.Fragment><br />最後に保存した日：{fullDate(ymd(new Date(lastExport)))}</React.Fragment>}</p>
+        <p className="note" role="status">{msg || `ログ${count}件と、目標・項目を1つのファイルに保存します。復元すると、ログと目標は今あるデータに追加され、項目の名前・色・アーカイブは保存したときの状態に戻ります。`}{lastExport > 0 && <React.Fragment><br />最後に保存した日：{fullDate(ymd(new Date(lastExport)))}</React.Fragment>}</p>
       </div>
       <p className="ver">バージョン {APP_VERSION}</p>
       {ask && <Confirm note="この項目のログは消えず、「項目なし」と表示されます" onClose={() => setAsk(null)} onYes={async () => {
@@ -581,22 +715,24 @@ function App({ boot }) {
   const since = made.length ? Math.floor((Date.now() - (lastExport || Math.min(...made))) / 864e5) : 0;
   const remind = ready && since >= REMIND_DAYS && docs.meta?.remindOff !== today();
   const say = t => { setMsg(t); return t; };
-  const exportAll = async () => {
-    const data = JSON.stringify({ app: "study-log", version: 1, subjects, logs, goals }, null, 1), filename = `study-log-${today()}.json`;
+  // ファイルを渡す。結果の文を返し、保存できたときだけ onOk を呼ぶ
+  const deliver = async (filename, data, type, what, onOk) => {
     try {
       if (window.claude?.use) {
         const d = await window.claude.use("downloads");
-        if (!d) return say("この画面では書き出しを使えません。");
+        if (!d) return `この画面では${what}を保存できません。`;
         await d.save({ filename, data });
       } else {
-        const f = new File([data], filename, { type: "application/json" });
+        const f = new File([data], filename, { type });
         if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] });
-        else { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+        else { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
       }
-      await setMeta({ lastExport: Date.now() });
-      return say("バックアップを保存しました。");
-    } catch { return say("バックアップは保存されませんでした。"); }
+      if (onOk) await onOk();
+      return `${what}を保存しました。`;
+    } catch { return `${what}は保存されませんでした。`; }
   };
+  const exportAll = async () => say(await deliver(`study-log-${today()}.json`, JSON.stringify({ app: "study-log", version: 1, subjects, logs, goals }, null, 1),
+    "application/json", "バックアップ", () => setMeta({ lastExport: Date.now() })));
   const importAll = file => {
     const r = new FileReader();
     r.onerror = () => setMsg("ファイルを読めませんでした。");
@@ -607,23 +743,35 @@ function App({ boot }) {
       const good = d.logs.filter(l => /^log-[\w-]+$/.test(l?.id) && /^\d{4}-\d\d-\d\d$/.test(l.date));
       const goalsIn = (Array.isArray(d.goals) ? d.goals : []).filter(x => /^goal-[\w-]+$/.test(x?.id) && x.text);
       setMsg("読み込み中…");
-      let done = 0;
+      let done = 0, items = 0;
       const ok = await attempt(async () => {
-        const have = new Set(subjects.map(s => s.id));
-        const add = (Array.isArray(d.subjects) ? d.subjects : []).filter(s => s && !have.has(s.id) && /^#[0-9a-f]{6}$/i.test(s.color))
-          .map(s => ({ id: String(s.id), name: String(s.name).slice(0, 20), color: s.color, archived: !!s.archived }));
-        if (add.length) await store.current.set("settings", { subjects: [...subjects, ...add] });
+        // 項目: 同じ項目はファイルの名前・色・アーカイブの状態に戻す。名前だけ同じものは1つにまとめる
+        const inFile = (Array.isArray(d.subjects) ? d.subjects : []).filter(s => s?.id && String(s.name || "").trim())
+          .map(s => ({ id: String(s.id), name: String(s.name).trim().slice(0, 20), color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#dcdade", archived: !!s.archived }));
+        const usedNow = new Set([...logs, ...goals, ...good, ...goalsIn].map(x => x.subject));
+        // 項目をまだ一度も変えていないときは、使っていない初期項目を残さない
+        const next = (docs.settings?.subjects ? subjects : inFile.length ? subjects.filter(s => usedNow.has(s.id)) : subjects).map(s => ({ ...s })), same = {};
+        for (const f of inFile) {
+          const a = next.findIndex(s => s.id === f.id), b = a >= 0 ? a : next.findIndex(s => s.name === f.name && !inFile.some(x => x.id === s.id));
+          if (b < 0) next.push(f); else { same[f.id] = next[b].id; next[b] = { ...f, id: next[b].id }; }
+        }
+        const sid = id => same[id] || String(id || "");
+        const order = inFile.map(f => sid(f.id));
+        next.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
+        if (next.length && !next.some(s => !s.archived)) next[0].archived = false;
+        if (inFile.length) { await store.current.set("settings", { subjects: next }); items = inFile.length; }
+        const older = x => (docs[x.id]?.updatedAt || 0) > (+x.updatedAt || 0); // 今あるほうが新しければ残す
         for (const l of good) {
-          await store.current.set(l.id, { subject: String(l.subject || ""), title: String(l.title || ""), ...(+l.minutes > 0 ? { minutes: Math.floor(+l.minutes) } : {}),
+          if (!older(l)) await store.current.set(l.id, { subject: sid(l.subject), title: String(l.title || ""), ...(+l.minutes > 0 ? { minutes: Math.floor(+l.minutes) } : {}),
             date: l.date, memo: String(l.memo || ""), createdAt: +l.createdAt || Date.now(), updatedAt: +l.updatedAt || Date.now() });
           done++;
         }
-        for (const x of goalsIn) await store.current.set(x.id, { text: String(x.text), subject: String(x.subject || ""), due: /^\d{4}-\d\d-\d\d$/.test(x.due) ? x.due : "",
+        for (const x of goalsIn) if (!older(x)) await store.current.set(x.id, { text: String(x.text), subject: sid(x.subject), due: /^\d{4}-\d\d-\d\d$/.test(x.due) ? x.due : "",
           doneAt: +x.doneAt || null, createdAt: +x.createdAt || Date.now(), updatedAt: +x.updatedAt || Date.now() });
       });
       // 空の状態に復元したときは、手元にファイルがあるので保存済みとみなす
       if (ok && !made.length) await setMeta({ lastExport: Date.now() });
-      setMsg(ok ? `ログ${done}件と目標${goalsIn.length}件を読み込みました。` : `${done}件まで読み込んだところで止まりました。もう一度お試しください。`);
+      setMsg(ok ? `ログ${done}件・目標${goalsIn.length}件・項目${items}件を復元しました。` : `${done}件まで読み込んだところで止まりました。もう一度お試しください。`);
     };
     r.readAsText(file);
   };
@@ -642,7 +790,7 @@ function App({ boot }) {
       </header>
       {newer && <div className="card notice" role="status"><span>新しいバージョンがあります。</span><button type="button" className="editbtn" disabled={!!form || !!g} onClick={() => location.reload()}>更新する</button></div>}
       {note && <p className="card notice" role="status">{note}</p>}
-      {tab === "settings" ? <Settings {...{ subjects, msg, ready, lastExport }} count={logs.length} onExport={exportAll} onImport={importAll}
+      {tab === "settings" ? <Settings {...{ logs, subj, subjects, msg, ready, lastExport }} count={logs.length} onExport={exportAll} onImport={importAll} onPdf={(n, b) => deliver(n, b, "application/pdf", "PDF")}
         onSubjects={list => attempt(() => store.current.set("settings", { subjects: list }))} />
         : tab === "search" ? <Search {...{ logs, subjects, subj, q, setQ, item, setItem, form, logForm, ready }} onEdit={open} />
         : tab === "goals" ? <Goals {...{ goals, subj, g, goalForm, ready, busy }} onToggle={toggleGoal} onEdit={x => openGoal(x)} onAdd={() => openGoal()} /> : (
