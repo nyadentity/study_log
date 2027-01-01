@@ -53,7 +53,7 @@ button:disabled{opacity:.35;cursor:default}
 .calday{min-width:0;min-height:62px;padding:5px 0 3px;border:1px solid transparent;border-radius:7px;background:transparent;font-size:12px;color:#00000059;display:flex;flex-direction:column;align-items:stretch;gap:2px;overflow:hidden}
 .calday>span:first-child{line-height:1.2;text-align:center;margin-bottom:1px}
 .calday.has{background:#00000008;color:#2d2a3a}
-.calday.today>span:first-child{font-weight:700;color:#2d2a3a;text-decoration:underline;text-underline-offset:3px}
+.calday.today>span:first-child{font-weight:700;color:#2d2a3a}
 .calday.sel{background:#fff;border-color:#00000044;color:#2d2a3a}
 .chip{display:block;flex:none;overflow:hidden;font-size:8.5px;line-height:14px;height:14px;border-radius:3px;margin:0 1px;padding:0 1px;text-align:left;color:#000000a0}
 .chip>span{display:block;overflow:hidden;white-space:nowrap;padding-left:.5px}
@@ -128,13 +128,19 @@ dialog .fbtns{justify-content:center}
 .rclose{position:relative;border:none;background:transparent;color:#00000059;font-size:16px;line-height:1;width:28px;height:28px;flex-shrink:0}
 .rclose::after{content:"";position:absolute;inset:-8px -4px}
 .calday.hol>span:first-child,.calwd.hol{color:#d05f5f}
+.calday.due>span:first-child{color:#00000099}
+.calday.due:is(.has,.today)>span:first-child{color:#2d2a3a}
+/* 今日と期限の下線。長さは太字の数字の幅にそろえる */
+.ul{display:inline-block;position:relative;font-style:normal;vertical-align:top}
+.ul::before{content:attr(data-n);display:block;height:0;overflow:hidden;visibility:hidden;font-weight:700}
+.ul::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:currentColor}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
 <script type="text/babel" data-presets="react">
 {
-const APP_VERSION = "2.7"; // 設定の最後に表示。更新のたびに上げる
+const APP_VERSION = "3.3"; // 設定の最後に表示。更新のたびに上げる
 const { useState, useEffect, useRef, useMemo } = React;
 
 /* ---------- 日付 ---------- */
@@ -409,7 +415,7 @@ function Chip({ color, text }) {
   return <span className="chip" style={{ background: color + "73" }}><span ref={ref}>{text}</span></span>;
 }
 
-function Calendar({ ym, sel, byDay, subj, onPick }) {
+function Calendar({ ym, sel, byDay, dues, subj, onPick }) {
   const [y, m] = ym.split("-").map(Number);
   const lead = new Date(y, m - 1, 1).getDay(), n = new Date(y, m, 0).getDate(), now = today();
   return (
@@ -419,9 +425,9 @@ function Calendar({ ym, sel, byDay, subj, onPick }) {
       {Array.from({ length: n }, (_, i) => {
         const key = `${ym}-${p2(i + 1)}`, logs = byDay[key] || [], show = logs.length > 3 ? 2 : 3;
         return (
-          <button key={key} type="button" aria-pressed={sel === key} aria-label={`${label(key)}${holidays(y).has(key) ? " 祝日" : ""} ログ${logs.length}件`}
-            className={"calday" + (isRed(key) ? " hol" : "") + (logs.length ? " has" : "") + (key === now ? " today" : "") + (sel === key ? " sel" : "")} onClick={() => onPick(key)}>
-            <span>{i + 1}</span>
+          <button key={key} type="button" aria-pressed={sel === key} aria-label={`${label(key)}${holidays(y).has(key) ? " 祝日" : ""}${dues.has(key) ? " 目標の期限" : ""} ログ${logs.length}件`}
+            className={"calday" + (isRed(key) ? " hol" : "") + (dues.has(key) ? " due" : "") + (logs.length ? " has" : "") + (key === now ? " today" : "") + (sel === key ? " sel" : "")} onClick={() => onPick(key)}>
+            <span>{key === now || dues.has(key) ? <i className="ul" data-n={i + 1}>{i + 1}</i> : i + 1}</span>
             {logs.slice(0, show).map(l => <Chip key={l.id} color={subj(l.subject).color} text={l.title || subj(l.subject).name} />)}
             {logs.length > show && <em>+{logs.length - show}</em>}
           </button>
@@ -838,6 +844,7 @@ function App({ boot }) {
   };
 
   const now = new Date();
+  const dues = new Set(goals.filter(x => x.due && !x.doneAt && !x.archived).map(x => x.due)); // 進行中の目標の期限
   const shown = sel ? byDay[sel] || [] : days.flatMap(d => byDay[d]);
   const here = form?.id && shown.some(l => l.id === form.id);
   const logForm = form && <LogForm {...{ form, setForm, subjects, busy, err }} onSave={save} onDelete={() => setAsk(true)} onClose={() => setForm(null)} />;
@@ -862,7 +869,7 @@ function App({ boot }) {
             <button type="button" className="rclose" aria-label="今日は閉じる" onClick={() => setMeta({ remindOff: today() })}>×</button></div>}
           <MonthNav ym={ym} go={go} minYear={Math.min(now.getFullYear() - 5, ...logs.map(l => +l.date.slice(0, 4)))} />
           <section className="card" aria-label="カレンダー">
-            <Calendar {...{ ym, sel, byDay, subj }} onPick={d => setSel(s => s === d ? null : d)} />
+            <Calendar {...{ ym, sel, byDay, dues, subj }} onPick={d => setSel(s => s === d ? null : d)} />
             <p className="calnote">勉強した日 <b>{days.length}日</b>　ログ <b>{month.length}件</b></p>
           </section>
           {form && !here ? logForm : <button type="button" className="addbtn" disabled={!ready || !!form} onClick={() => open()}>＋ 記録する</button>}
