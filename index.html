@@ -140,7 +140,7 @@ dialog .fbtns{justify-content:center}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
 <script type="text/babel" data-presets="react">
 {
-const APP_VERSION = "3.3"; // 設定の最後に表示。更新のたびに上げる
+const APP_VERSION = "3.4"; // 設定の最後に表示。更新のたびに上げる
 const { useState, useEffect, useRef, useMemo } = React;
 
 /* ---------- 日付 ---------- */
@@ -844,7 +844,7 @@ function App({ boot }) {
   };
 
   const now = new Date();
-  const dues = new Set(goals.filter(x => x.due && !x.doneAt && !x.archived).map(x => x.due)); // 進行中の目標の期限
+  const dues = new Set(goals.filter(x => x.due && !x.archived).map(x => x.due)); // 目標の期限（達成したものも含み、アーカイブしたものは除く）
   const shown = sel ? byDay[sel] || [] : days.flatMap(d => byDay[d]);
   const here = form?.id && shown.some(l => l.id === form.id);
   const logForm = form && <LogForm {...{ form, setForm, subjects, busy, err }} onSave={save} onDelete={() => setAsk(true)} onClose={() => setForm(null)} />;
